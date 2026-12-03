@@ -7,6 +7,7 @@ package cli_test
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -157,6 +158,81 @@ func TestAnalyze_OutAndAddr_IsUsageError(t *testing.T) {
 	}
 	if !strings.HasPrefix(r.stderr, "clast: ") {
 		t.Errorf("stderr = %q, want it to start with %q", r.stderr, "clast: ")
+	}
+}
+
+// TestAnalyze_FindsSummariesRetroCachedInAnotherWindow pins the shared
+// cache key across the two verbs and across windows: `clast retro` over
+// a three-day window fills the cache, then `clast analyze` over each
+// single day, and over a two-day window, must find every summary. The
+// sessions carry tags, a duration, message counts and subagents, so any
+// per-session fact the two verbs key differently makes analyze miss.
+func TestAnalyze_FindsSummariesRetroCachedInAnotherWindow(t *testing.T) {
+	journalDir := t.TempDir()
+	xdg := t.TempDir()
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	days := []string{"2026-04-01", "2026-04-02", "2026-04-03"}
+	for i, day := range days {
+		key := journal.SessionKey{Harness: "claude", NativeID: fmt.Sprintf("win-%02d", i)}
+		writeBriefEntry(t, journalDir, day, key, time.Date(2026, 4, 1+i, 9, 0, 0, 0, time.UTC), dev, "window entry "+day)
+		body := "---\ntitle: window entry " + day + "\ntags: [retro, cache]\n---\n\nwindow entry " + day + " body.\n"
+		if err := journal.WriteEntry(journalDir, day, key, []byte(body)); err != nil {
+			t.Fatalf("WriteEntry: %v", err)
+		}
+		sub := journal.SubagentsDir(journalDir, day, key)
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for j := 0; j <= i; j++ {
+			if err := os.WriteFile(filepath.Join(sub, fmt.Sprintf("agent-%d.meta.json", j)), []byte("{}"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	stub := llmtest.New(t, analyzeSummary)
+	writeLLMConfig(t, xdg, stub.URL(), "gpt-test")
+	env := []string{
+		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + t.TempDir(),
+		"CLAST_LLM_API_KEY=sk-test-key",
+	}
+	if r := run(t, env, "retro", days[2], "--since", "-2d"); r.exitCode != 0 {
+		t.Fatalf("retro (cache fill): exit=%d, want 0; stderr=%q", r.exitCode, r.stderr)
+	}
+	if reqs := stub.Requests(); len(reqs) != len(days) {
+		t.Fatalf("stub captured %d requests during retro, want %d", len(reqs), len(days))
+	}
+	stub.Fail(500, "analyze must never call the LLM")
+	env = append(env, "CLAST_LLM_API_KEY=")
+
+	windows := [][]string{
+		{days[0], "--since", "-0d"},
+		{days[1], "--since", "-0d"},
+		{days[2], "--since", "-0d"},
+		{days[2], "--since", "-1d"},
+	}
+	for _, w := range windows {
+		out := filepath.Join(t.TempDir(), "explorer.html")
+		args := append([]string{"analyze"}, w...)
+		if r := run(t, env, append(args, "--out", out)...); r.exitCode != 0 {
+			t.Fatalf("analyze %v: exit=%d, want 0; stderr=%q", w, r.exitCode, r.stderr)
+		}
+		page, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatalf("reading --out file: %v", err)
+		}
+		if !strings.Contains(string(page), "the analyze explorer") {
+			t.Errorf("analyze %v: page lacks the cached summary", w)
+		}
+		if strings.Contains(string(page), "not summarized — run") {
+			t.Errorf("analyze %v: a session retro summarized shows as not summarized", w)
+		}
+	}
+	if reqs := stub.Requests(); len(reqs) != len(days) {
+		t.Errorf("stub captured %d requests in total, want only retro's %d", len(reqs), len(days))
 	}
 }
 

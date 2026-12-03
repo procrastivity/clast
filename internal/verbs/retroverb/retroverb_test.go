@@ -574,7 +574,7 @@ func TestDocumentHumanDoc_SummaryNestedUnderBullet(t *testing.T) {
 	doc := retroverb.Fold(result, map[string]string{"claude-sess-01": "\n\n- **Shipped:** the fix\n- **Open:** docs\n"})
 
 	var b strings.Builder
-	if err := retroplumbing.WriteHuman(&b, doc.HumanDoc()); err != nil {
+	if err := retroplumbing.WriteHuman(&b, doc.HumanDoc(retroverb.AgentSessionsLine)); err != nil {
 		t.Fatalf("WriteHuman: %v", err)
 	}
 	got := b.String()

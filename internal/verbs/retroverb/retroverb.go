@@ -48,10 +48,13 @@ const unprojectedLabel = retroplumbing.UnprojectedHeading
 
 // FoldedEntry is one summarized entry, attached to its project group
 // (flows/retro.md §3): the plumbing retro EntryRow it summarizes, plus
-// the summary text §2 produced for it (from cache or fresh).
+// the summary text §2 produced for it (from cache or fresh), and that
+// summary parsed once into its Card (zero Card when Summary is "", as
+// for a noise entry).
 type FoldedEntry struct {
 	retroplumbing.EntryRow
 	Summary string
+	Card    Card
 }
 
 // FoldedGroup is one project's folded section (§3): the same Sessions/
@@ -82,30 +85,8 @@ type Stats struct {
 	Requests  int
 }
 
-// NoiseTally counts the document's noise sessions by reason — the data
-// for a "Not listed: N sessions with no real work (…)" footer. Same
-// counts as retroplumbing.Result.NoiseTally for the result it folds.
-func (d Document) NoiseTally() retroplumbing.NoiseTally {
-	var rows []retroplumbing.SessionRow
-	for _, g := range d.Groups {
-		rows = append(rows, g.Sessions...)
-	}
-	return retroplumbing.TallyNoise(rows)
-}
-
-// HumanDoc returns d as plumbing retro's human renderer input, with each
-// entry's summary (not its full body) as its session's note.
-func (d Document) HumanDoc() retroplumbing.HumanDoc {
-	groups := make([]retroplumbing.HumanGroup, len(d.Groups))
-	for i, g := range d.Groups {
-		notes := make(map[string]string, len(g.Entries))
-		for _, e := range g.Entries {
-			notes[e.Item.Key.DirName()] = e.Summary
-		}
-		groups[i] = retroplumbing.HumanGroup{Slug: g.Slug, Sessions: g.Sessions, Notes: notes, Breadcrumbs: g.Breadcrumbs}
-	}
-	return retroplumbing.HumanDoc{Day: d.Day, WindowStart: d.WindowStart, Groups: groups, GlobalBreadcrumbs: d.GlobalBreadcrumbs}
-}
+// NoiseTally and HumanDoc (the human document's view of a Document)
+// live in human.go.
 
 // HasEntries reports whether result carries at least one non-noise
 // session with an entry body (a noise entry is never summarized, so it
@@ -283,7 +264,10 @@ func summarizeEntry(ctx context.Context, groupSlug string, singleDay bool, topDa
 // summaryEntry maps one EntryRow onto the facts the retro-summary prompt
 // is rendered from (retrocache.Entry) — flows/retro.md §2's own list
 // ("the project, the session's started_at, the top-level day (when the
-// window is a single day), the session id, and the entry body").
+// window is a single day), the session id, and the entry body"), plus
+// the per-session hints (title, tags, duration, message counts,
+// subagents). It builds the entry through retrocache.EntryFor, the
+// constructor analyze also uses, so the two verbs key alike.
 //
 // Two porcelain-owned findings fill gaps §2 leaves open:
 //   - the project renders unprojectedLabel ("(no project)") for the
@@ -310,13 +294,7 @@ func summaryEntry(groupSlug string, singleDay bool, topDay journal.Day, row retr
 		day = topDay
 	}
 
-	return retrocache.Entry{
-		Project:   project,
-		Day:       day,
-		StartedAt: row.Item.Session.StartedAt,
-		SessionID: row.Item.Session.SessionID,
-		Body:      row.Entry.Body,
-	}
+	return retrocache.EntryFor(project, day, row.Item.Session, row.Entry, row.Duration, row.Subagents)
 }
 
 // unprojectedSlug is retro's own no-project grouping key ("-",
@@ -334,13 +312,18 @@ const unprojectedSlug = "-"
 // cwd groups, then the no-project bucket last; global breadcrumbs
 // reported separately) — Fold only ever attaches, it
 // never reorders or re-groups. A noise entry gets no summary (Summarize
-// skips it), so its FoldedEntry.Summary is "".
+// skips it), so its FoldedEntry.Summary is "" and its Card is the zero
+// Card. Every non-empty summary is parsed into its Card here, once.
 func Fold(result retroplumbing.Result, summaries map[string]string) Document {
 	groups := make([]FoldedGroup, len(result.Groups))
 	for i, g := range result.Groups {
 		entries := make([]FoldedEntry, len(g.Entries))
 		for j, row := range g.Entries {
-			entries[j] = FoldedEntry{EntryRow: row, Summary: summaries[row.Item.Key.DirName()]}
+			summary := summaries[row.Item.Key.DirName()]
+			entries[j] = FoldedEntry{EntryRow: row, Summary: summary}
+			if summary != "" {
+				entries[j].Card = ParseCard(summary)
+			}
 		}
 		groups[i] = FoldedGroup{
 			Slug:        g.Slug,

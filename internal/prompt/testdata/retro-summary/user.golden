@@ -1,7 +1,12 @@
 Session to condense:
 - Project: clast
-- Session started: 2026-09-10T09:00:00Z
+- Title: Fixed wake ordering
+- Tags: bugfix, wake
 - Day: 2026-09-10
+- Session started: 2026-09-10T09:00:00Z
+- Duration: 47 min
+- Messages: 6 from the user, 14 from the assistant
+- Subagents: 2
 - Session id: sess-01
 
 Entry body:

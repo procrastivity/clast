@@ -75,11 +75,16 @@ const (
 	// interrupt marker or under noiseMinDuration of activity — a start
 	// that was abandoned.
 	NoiseInterrupted = "interrupted"
+	// NoiseJudged: the session's summary card says Kind noise — the
+	// summary model judged it no real work. NoiseReason never returns it
+	// (plumbing retro has no summaries); retroverb sets it on the rows it
+	// renders, so the footer counts those sessions last.
+	NoiseJudged = "judged noise"
 )
 
 // noiseReasons is every noise reason in precedence order — NoiseTally's
-// output order.
-var noiseReasons = []string{NoiseDismissed, NoiseNotSubstantive, NoiseInterrupted}
+// output order, with NoiseJudged after the deterministic reasons.
+var noiseReasons = []string{NoiseDismissed, NoiseNotSubstantive, NoiseInterrupted, NoiseJudged}
 
 // noiseMinDuration is the activity span below which a session with a
 // single user message is noise even without an interrupt marker (a
@@ -157,7 +162,7 @@ type NoiseTally struct {
 	Total int
 	// ByReason has one element per reason with a non-zero count, in
 	// NoiseReason's precedence order (dismissed, not substantive,
-	// interrupted).
+	// interrupted), then judged noise.
 	ByReason []ReasonCount
 }
 

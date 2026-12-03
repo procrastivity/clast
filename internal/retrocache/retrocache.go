@@ -14,8 +14,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/procrastivity/clast/internal/entry"
 	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/prompt"
 )
@@ -87,7 +90,11 @@ func Fingerprint(rendered prompt.Rendered, model string) string {
 
 // Entry is the facts one retro summary is rendered from — the
 // retro-summary user template's placeholders (assets/prompts/
-// retro-summary-user.md), before they are stringified.
+// retro-summary-user.md), before they are stringified. Every field is a
+// fact about the one session, never about the retro window it was
+// gathered in, so the same session keys the same in any window. Build
+// one with EntryFor: retro and analyze both do, so the two cannot key
+// one session differently.
 type Entry struct {
 	// Project is the project as the model reads it — the caller maps
 	// retro's no-project bucket to its readable label before it gets
@@ -96,19 +103,83 @@ type Entry struct {
 	Day       journal.Day
 	StartedAt time.Time
 	SessionID string
+	// Title and Tags are the curated entry's frontmatter.
+	Title string
+	Tags  []string
+	// Duration is last_active_at - started_at (retro's SessionDuration);
+	// zero means unknown.
+	Duration time.Duration
+	// UserMessages and AssistantMessages are session.json's counts.
+	UserMessages      int
+	AssistantMessages int
+	// Subagents is the session's captured subagent count
+	// (journal.CountSubagents).
+	Subagents int
 	Body      string
 }
 
-// PromptData maps e onto prompt.RetroSummary's placeholders:
-// {{project}}, {{started_at}}, {{day}}, {{session_id}}, {{body}}.
-func (e Entry) PromptData() map[string]string {
-	return map[string]string{
-		"project":    e.Project,
-		"started_at": e.StartedAt.UTC().Format(time.RFC3339),
-		"day":        string(e.Day),
-		"session_id": e.SessionID,
-		"body":       e.Body,
+// EntryFor builds the Entry for one curated session: project as the
+// model reads it, the session's own day, its session.json record, its
+// parsed entry.md, and the two facts retro derives per session
+// (duration and subagent count). retroverb (which writes the cache) and
+// analyzeverb (which reads it) both call this, so a fact added here
+// reaches both keys at once.
+func EntryFor(project string, day journal.Day, s journal.Session, e entry.Entry, duration time.Duration, subagents int) Entry {
+	return Entry{
+		Project:           project,
+		Day:               day,
+		StartedAt:         s.StartedAt,
+		SessionID:         s.SessionID,
+		Title:             e.Title,
+		Tags:              e.Tags,
+		Duration:          duration,
+		UserMessages:      s.Counts.User,
+		AssistantMessages: s.Counts.Assistant,
+		Subagents:         subagents,
+		Body:              e.Body,
 	}
+}
+
+// PromptData maps e onto prompt.RetroSummary's placeholders:
+// {{project}}, {{started_at}}, {{day}}, {{session_id}}, {{title}},
+// {{tags}}, {{duration}}, {{user_messages}}, {{assistant_messages}},
+// {{subagents}}, {{body}}.
+func (e Entry) PromptData() map[string]string {
+	tags := "none"
+	if len(e.Tags) > 0 {
+		tags = strings.Join(e.Tags, ", ")
+	}
+	return map[string]string{
+		"project":            e.Project,
+		"started_at":         e.StartedAt.UTC().Format(time.RFC3339),
+		"day":                string(e.Day),
+		"session_id":         e.SessionID,
+		"title":              e.Title,
+		"tags":               tags,
+		"duration":           FormatDuration(e.Duration),
+		"user_messages":      strconv.Itoa(e.UserMessages),
+		"assistant_messages": strconv.Itoa(e.AssistantMessages),
+		"subagents":          strconv.Itoa(e.Subagents),
+		"body":               e.Body,
+	}
+}
+
+// FormatDuration renders a session duration for the prompt, in whole
+// minutes: "unknown" for zero, "under 1 min", "47 min", or "2 h 05 min".
+// Minutes, not seconds, so the rendered text stays readable and a
+// sub-minute capture difference does not change it.
+func FormatDuration(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return "unknown"
+	case d < time.Minute:
+		return "under 1 min"
+	}
+	mins := int(d / time.Minute)
+	if mins < 60 {
+		return fmt.Sprintf("%d min", mins)
+	}
+	return fmt.Sprintf("%d h %02d min", mins/60, mins%60)
 }
 
 // EntryKey returns the cache key for e's summary under model: e's prompt
@@ -127,10 +198,10 @@ func EntryKey(e Entry, model string) (string, error) {
 	return Fingerprint(rendered, model), nil
 }
 
-// entry is one cached summary's on-disk JSON shape — deliberately just
+// cacheFile is one cached summary's on-disk JSON shape — deliberately just
 // the one field retro needs; the cache holds no logic the skill form
 // must reproduce (V7), only this shortcut.
-type entry struct {
+type cacheFile struct {
 	Summary string `json:"summary"`
 }
 
@@ -144,7 +215,7 @@ func Get(dir, fingerprint string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	var e entry
+	var e cacheFile
 	if err := json.Unmarshal(data, &e); err != nil {
 		return "", false
 	}
@@ -163,7 +234,7 @@ func Put(dir, fingerprint, summary string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	data, err := json.Marshal(entry{Summary: summary})
+	data, err := json.Marshal(cacheFile{Summary: summary})
 	if err != nil {
 		return err
 	}

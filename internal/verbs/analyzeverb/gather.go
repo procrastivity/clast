@@ -6,6 +6,7 @@ import (
 
 	"github.com/procrastivity/clast/internal/clasterr"
 	"github.com/procrastivity/clast/internal/config"
+	"github.com/procrastivity/clast/internal/entry"
 	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/llm"
 	"github.com/procrastivity/clast/internal/retrocache"
@@ -110,24 +111,20 @@ func buildPage(result retroplumbing.Result, root string, cutoff journal.Cutoff, 
 		if g.Slug == unprojectedSlug {
 			name = unprojectedLabel
 		}
-		bodies := map[string]entryBody{}
+		entries := map[string]entry.Entry{}
 		for _, e := range g.Entries {
-			bodies[e.Item.Key.DirName()] = entryBody{title: e.Entry.Title, tags: e.Entry.Tags, body: e.Entry.Body}
+			entries[e.Item.Key.DirName()] = e.Entry
 		}
 
 		// Sessions arrive oldest first, so each day's slice stays ordered.
 		byDay := map[journal.Day]*Project{}
 		for _, r := range g.Sessions {
 			s := sessionFor(r, name, root)
-			if eb, ok := bodies[r.Item.Key.DirName()]; ok {
-				s.Title, s.Tags, s.Entry, s.HasEntry = eb.title, eb.tags, eb.body, true
-				s.Summary, s.HasSummary = summary(retrocache.Entry{
-					Project:   name,
-					Day:       r.Day,
-					StartedAt: r.Item.Session.StartedAt,
-					SessionID: r.Item.Session.SessionID,
-					Body:      eb.body,
-				})
+			if e, ok := entries[r.Item.Key.DirName()]; ok {
+				s.Title, s.Tags, s.Entry, s.HasEntry = e.Title, e.Tags, e.Body, true
+				// The same constructor retroverb keys its writes with;
+				// r carries the same SessionFacts retro's EntryRow does.
+				s.Summary, s.HasSummary = summary(retrocache.EntryFor(name, r.Day, r.Item.Session, e, r.Duration, r.Subagents))
 			}
 			p, ok := byDay[r.Day]
 			if !ok {
@@ -165,13 +162,6 @@ func buildPage(result retroplumbing.Result, root string, cutoff journal.Cutoff, 
 		page.Days = append(page.Days, Day{Day: d, Projects: b.projects, Breadcrumbs: groups})
 	}
 	return page
-}
-
-// entryBody is the entry.md facts a session row is joined with.
-type entryBody struct {
-	title string
-	tags  []string
-	body  string
 }
 
 // sessionFor maps one retro session row onto a Session, before its entry
