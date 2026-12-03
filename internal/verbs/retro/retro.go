@@ -1,5 +1,5 @@
 // Package retro implements `clast plumbing retro [<day>]` (SURFACE
-// V8/V20): the retro shape's day→project document. It is a pure query —
+// V8/V20): the retro shape's project→day document. It is a pure query —
 // one journal.Walk plus one journal.ReadBreadcrumbsForDay per day in the
 // window, no writes, no LLM calls (V7/V11: the fingerprinted summary
 // cache is llm-verbs' own private state, never this verb's) — composing
@@ -10,6 +10,7 @@ package retro
 import (
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/procrastivity/clast/internal/entry"
 	"github.com/procrastivity/clast/internal/journal"
@@ -37,6 +38,157 @@ type SessionRow struct {
 	Item  journal.WalkItem
 	Day   journal.Day
 	Title string
+	SessionFacts
+}
+
+// SessionFacts are the per-session facts retro derives from the journal
+// rather than reading verbatim off session.json: how long the session
+// ran, how many subagent transcripts capture kept beside it, and whether
+// it is noise (no real work — see NoiseReason). Both SessionRow and
+// EntryRow carry them, so retroverb can skip a noise entry without a
+// second lookup.
+type SessionFacts struct {
+	// Duration is last_active_at - started_at (SessionDuration).
+	Duration time.Duration
+	// Subagents is the number of subagents/*.meta.json files in the
+	// session's journal directory (journal.CountSubagents).
+	Subagents int
+	// NoiseReason is "" for a session with real work, else one of the
+	// Noise* reason constants (NoiseReason's precedence).
+	NoiseReason string
+}
+
+// Noise reports whether the session is noise: no real work, so a
+// presentable retro lists it only as a count (NoiseTally).
+func (f SessionFacts) Noise() bool { return f.NoiseReason != "" }
+
+// The noise reasons, in NoiseReason's precedence order. They are stable
+// strings: the --json payload carries them as noise_reason and a
+// renderer shows them as counts by reason.
+const (
+	// NoiseDismissed: the session's curation state is dismissed.
+	NoiseDismissed = "dismissed"
+	// NoiseNotSubstantive: capture recorded substantive=false (for
+	// claude, no assistant reply in the main transcript).
+	NoiseNotSubstantive = "not substantive"
+	// NoiseInterrupted: at most one user message, and either an
+	// interrupt marker or under noiseMinDuration of activity — a start
+	// that was abandoned.
+	NoiseInterrupted = "interrupted"
+)
+
+// noiseReasons is every noise reason in precedence order — NoiseTally's
+// output order.
+var noiseReasons = []string{NoiseDismissed, NoiseNotSubstantive, NoiseInterrupted}
+
+// noiseMinDuration is the activity span below which a session with a
+// single user message is noise even without an interrupt marker (a
+// stray keystroke, a "hello").
+const noiseMinDuration = 15 * time.Second
+
+// SessionDuration is s.LastActiveAt - s.StartedAt, or 0 when either
+// timestamp is unset or the difference is negative (a clock or capture
+// oddity is "unknown", never a negative span).
+func SessionDuration(s journal.Session) time.Duration {
+	if s.StartedAt.IsZero() || s.LastActiveAt.IsZero() {
+		return 0
+	}
+	d := s.LastActiveAt.Sub(s.StartedAt)
+	if d < 0 {
+		return 0
+	}
+	return d
+}
+
+// NoiseReason classifies one session as noise or not, from facts the
+// journal already records — no transcript or entry text is read. The
+// first rule that matches names the reason:
+//
+//  1. state dismissed → NoiseDismissed
+//  2. substantive false → NoiseNotSubstantive
+//  3. counts.user <= 1, and either the user interrupted the session
+//     (session.interrupted, a capture fact) or SessionDuration < 15s
+//     → NoiseInterrupted
+//
+// Duration alone is a weak signal: a one-prompt session can do real
+// work in 20-50 seconds, so the long threshold hid real sessions on real
+// data. The interrupt marker is what separates a kickoff the user
+// stopped from a short answered question (wip finding, 2026-12-03).
+//
+// It returns "" for a session with real work.
+func NoiseReason(state journal.CurationState, s journal.Session) string {
+	switch {
+	case state == journal.StateDismissed:
+		return NoiseDismissed
+	case !s.Substantive:
+		return NoiseNotSubstantive
+	case s.Counts.User <= 1 && (s.EndedInterrupted || SessionDuration(s) < noiseMinDuration):
+		return NoiseInterrupted
+	default:
+		return ""
+	}
+}
+
+// sessionFacts derives one walked session's SessionFacts. An unreadable
+// subagents directory counts as zero — the same tolerant posture an
+// unparseable entry.md already gets in buildGroups.
+func sessionFacts(root string, it journal.WalkItem) SessionFacts {
+	subagents, err := journal.CountSubagents(root, it.Shard, it.Key)
+	if err != nil {
+		subagents = 0
+	}
+	return SessionFacts{
+		Duration:    SessionDuration(it.Session),
+		Subagents:   subagents,
+		NoiseReason: NoiseReason(it.State(), it.Session),
+	}
+}
+
+// ReasonCount is one noise reason and how many sessions it covers.
+type ReasonCount struct {
+	Reason string
+	Count  int
+}
+
+// NoiseTally counts noise sessions, by reason: the data behind a
+// renderer's "Not listed: N sessions with no real work (…)" footer.
+type NoiseTally struct {
+	// Total is the number of noise sessions.
+	Total int
+	// ByReason has one element per reason with a non-zero count, in
+	// NoiseReason's precedence order (dismissed, not substantive,
+	// interrupted).
+	ByReason []ReasonCount
+}
+
+// TallyNoise counts the noise sessions in rows, by reason. Callers pass
+// every row of every group (Result.NoiseTally does this for plumbing
+// retro's own Result; retroverb's Document does the same for its groups).
+func TallyNoise(rows []SessionRow) NoiseTally {
+	counts := map[string]int{}
+	var t NoiseTally
+	for _, r := range rows {
+		if !r.Noise() {
+			continue
+		}
+		t.Total++
+		counts[r.NoiseReason]++
+	}
+	for _, reason := range noiseReasons {
+		if n := counts[reason]; n > 0 {
+			t.ByReason = append(t.ByReason, ReasonCount{Reason: reason, Count: n})
+		}
+	}
+	return t
+}
+
+// NoiseTally counts the noise sessions across every group in r.
+func (r Result) NoiseTally() NoiseTally {
+	var rows []SessionRow
+	for _, g := range r.Groups {
+		rows = append(rows, g.Sessions...)
+	}
+	return TallyNoise(rows)
 }
 
 // EntryRow is one curated session's entry body within the window (V8:
@@ -49,6 +201,7 @@ type EntryRow struct {
 	Item  journal.WalkItem
 	Day   journal.Day
 	Entry entry.Entry
+	SessionFacts
 }
 
 // ProjectGroup is one project's slice of the window: its sessions,
@@ -72,7 +225,7 @@ type ProjectGroup struct {
 	Breadcrumbs []journal.BreadcrumbEntry
 }
 
-// Result is plumbing retro's day→project document (SURFACE V8/V11).
+// Result is plumbing retro's project→day document (SURFACE V8/V11).
 type Result struct {
 	// Day is the resolved target day — the positional, default yesterday
 	// (command.go resolves it through journal.ParseDay before Run ever
@@ -106,7 +259,7 @@ type Result struct {
 	GlobalBreadcrumbs []journal.BreadcrumbEntry
 }
 
-// Run assembles retro's day→project document for the window
+// Run assembles retro's project→day document for the window
 // [windowStart, day] (inclusive; windowStart == day when --since was not
 // given) — one journal.Walk for sessions, one journal.ReadBreadcrumbsForDay
 // per day in the window for breadcrumbs.
@@ -266,11 +419,11 @@ func buildGroups(root string, windowed []journal.WalkItem, crumbs []journal.Brea
 	})
 	for _, it := range sortedItems {
 		g := ensure(projectKey(it))
-		row := SessionRow{Item: it, Day: cutoff.DayOf(it.Session.StartedAt)}
+		row := SessionRow{Item: it, Day: cutoff.DayOf(it.Session.StartedAt), SessionFacts: sessionFacts(root, it)}
 		if it.State() == journal.StateCurated {
 			if e, ok, err := entry.Read(journal.EntryPath(root, it.Shard, it.Key)); err == nil && ok {
 				row.Title = e.Title
-				g.entries = append(g.entries, EntryRow{Item: it, Day: row.Day, Entry: e})
+				g.entries = append(g.entries, EntryRow{Item: it, Day: row.Day, Entry: e, SessionFacts: row.SessionFacts})
 			}
 		}
 		g.sessions = append(g.sessions, row)

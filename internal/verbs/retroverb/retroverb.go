@@ -39,12 +39,12 @@ import (
 )
 
 // unprojectedLabel is how the no-project bucket (retro's own unexported
-// "-" sentinel key) reads in prose: both the retro-summary prompt's
-// {{project}} placeholder and this verb's own "(no project)" heading
-// (command.go's writeHuman) use it, rather than leaking retro's internal
-// sentinel or rendering a bare "-" a reader (or the model) could mistake
-// for real content.
-const unprojectedLabel = "(no project)"
+// "-" sentinel key) reads in prose: the retro-summary prompt's
+// {{project}} placeholder uses the same "(no project)" text as the human
+// document's heading (retroplumbing.UnprojectedHeading), rather than
+// leaking retro's internal sentinel or rendering a bare "-" a reader (or
+// the model) could mistake for real content.
+const unprojectedLabel = retroplumbing.UnprojectedHeading
 
 // FoldedEntry is one summarized entry, attached to its project group
 // (flows/retro.md §3): the plumbing retro EntryRow it summarizes, plus
@@ -64,7 +64,7 @@ type FoldedGroup struct {
 	Breadcrumbs []journal.BreadcrumbEntry
 }
 
-// Document is the folded day→project document flows/retro.md §4 renders
+// Document is the folded project→day document flows/retro.md §4 renders
 // (command.go's writeHuman/writeJSON) — retroplumbing.Result's own shape,
 // with each group's Entries folded per §3.
 type Document struct {
@@ -82,24 +82,52 @@ type Stats struct {
 	Requests  int
 }
 
-// HasEntries reports whether result carries at least one session with an
-// entry body, across every group — command.go's own empty-before-client
+// NoiseTally counts the document's noise sessions by reason — the data
+// for a "Not listed: N sessions with no real work (…)" footer. Same
+// counts as retroplumbing.Result.NoiseTally for the result it folds.
+func (d Document) NoiseTally() retroplumbing.NoiseTally {
+	var rows []retroplumbing.SessionRow
+	for _, g := range d.Groups {
+		rows = append(rows, g.Sessions...)
+	}
+	return retroplumbing.TallyNoise(rows)
+}
+
+// HumanDoc returns d as plumbing retro's human renderer input, with each
+// entry's summary (not its full body) as its session's note.
+func (d Document) HumanDoc() retroplumbing.HumanDoc {
+	groups := make([]retroplumbing.HumanGroup, len(d.Groups))
+	for i, g := range d.Groups {
+		notes := make(map[string]string, len(g.Entries))
+		for _, e := range g.Entries {
+			notes[e.Item.Key.DirName()] = e.Summary
+		}
+		groups[i] = retroplumbing.HumanGroup{Slug: g.Slug, Sessions: g.Sessions, Notes: notes, Breadcrumbs: g.Breadcrumbs}
+	}
+	return retroplumbing.HumanDoc{Day: d.Day, WindowStart: d.WindowStart, Groups: groups, GlobalBreadcrumbs: d.GlobalBreadcrumbs}
+}
+
+// HasEntries reports whether result carries at least one non-noise
+// session with an entry body (a noise entry is never summarized, so it
+// needs no client), across every group — command.go's own empty-before-client
 // gate (mirroring briefverb's Result.Empty check): a window with zero
 // entry-bearing sessions must never require an llm.Client, let alone
 // construct one, so command.go calls this before NewClient, exactly the
 // way it calls result.Empty before Synthesize in briefverb.
 func HasEntries(result retroplumbing.Result) bool {
 	for _, g := range result.Groups {
-		if len(g.Entries) > 0 {
-			return true
+		for _, row := range g.Entries {
+			if !row.Noise() {
+				return true
+			}
 		}
 	}
 	return false
 }
 
 // Summarize implements flows/retro.md §2 for an already-gathered plumbing
-// retro Result: for every session with an entry body (every row in a
-// group's Entries list), render the retro-summary prompt pair, resolve a
+// retro Result: for every non-noise session with an entry body (every
+// row in a group's Entries list whose SessionFacts are not noise), render the retro-summary prompt pair, resolve a
 // cache hit (unless refresh) or call client.Complete, and store the
 // result (fresh or refreshed) back into the cache under its own
 // fingerprint. Entries are summarized concurrently, at most
@@ -121,6 +149,9 @@ func Summarize(ctx context.Context, result retroplumbing.Result, client *llm.Cli
 	var jobs []job
 	for _, g := range result.Groups {
 		for _, row := range g.Entries {
+			if row.Noise() {
+				continue // no real work: never summarized, no request, no cache entry.
+			}
 			jobs = append(jobs, job{slug: g.Slug, row: row})
 		}
 	}
@@ -302,7 +333,8 @@ const unprojectedSlug = "-"
 // untouched (registered projects alphabetical by slug, then unregistered
 // cwd groups, then the no-project bucket last; global breadcrumbs
 // reported separately) — Fold only ever attaches, it
-// never reorders or re-groups.
+// never reorders or re-groups. A noise entry gets no summary (Summarize
+// skips it), so its FoldedEntry.Summary is "".
 func Fold(result retroplumbing.Result, summaries map[string]string) Document {
 	groups := make([]FoldedGroup, len(result.Groups))
 	for i, g := range result.Groups {

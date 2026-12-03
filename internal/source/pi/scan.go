@@ -21,6 +21,10 @@ type rec struct {
 	user        bool
 	assistant   bool
 	substantive bool
+	// aborted marks an assistant message whose stopReason is
+	// "aborted": the run was stopped mid-reply (pi's Escape), the
+	// harness's equivalent of claude's interrupt record.
+	aborted bool
 }
 
 // entryLine is the half of an entry line facts read.
@@ -61,8 +65,8 @@ type scan struct {
 	badLines   int
 	firstBad   int
 
-	wholeUser, wholeAsst int
-	wholeSubst           bool
+	wholeUser, wholeAsst     int
+	wholeSubst, wholeAborted bool
 }
 
 func newScan(wantID string) *scan {
@@ -177,6 +181,8 @@ func (c *scan) handle(terminated bool) {
 				r.substantive = true
 				c.wholeSubst = true
 			}
+			r.aborted = e.Message.StopReason == "aborted"
+			c.wholeAborted = r.aborted // file order: the last reply wins.
 		}
 	}
 	if t, err := time.Parse(time.RFC3339Nano, e.Timestamp); err == nil && t.After(c.lastActive) {
@@ -221,6 +227,7 @@ type scanResult struct {
 	lastActive         time.Time
 	user, assistant    int
 	substantive        bool
+	interrupted        bool
 	badLines, firstBad int
 	brokenAt           string
 }
@@ -239,8 +246,10 @@ func (c *scan) result() scanResult {
 	if broken != "" {
 		r.brokenAt = broken
 		r.user, r.assistant, r.substantive = c.wholeUser, c.wholeAsst, c.wholeSubst
+		r.interrupted = c.wholeAborted
 		return r
 	}
+	sawAssistant := false
 	for _, id := range path {
 		rc := c.byID[id]
 		if rc.user {
@@ -251,6 +260,12 @@ func (c *scan) result() scanResult {
 		}
 		if rc.substantive {
 			r.substantive = true
+		}
+		if rc.assistant && !sawAssistant {
+			// path is leaf first: the first assistant met is the
+			// conversation's last reply.
+			sawAssistant = true
+			r.interrupted = rc.aborted
 		}
 	}
 	return r

@@ -27,24 +27,33 @@ import (
 // longer hand-copied here — the wake.ConfiguredAutoMinChars precedent).
 func Command(streams *iostreams.Streams) *cobra.Command {
 	var since string
+	var days int
 	var refresh bool
 
 	cmd := &cobra.Command{
 		Use:   "retro [<day>]",
-		Short: "day→project retrospective, summarized (shape, flows/retro.md)",
-		Long: "retro renders a day→project retrospective: for each project active on the target day " +
+		Short: "project→day retrospective, summarized (shape, flows/retro.md)",
+		Long: "retro renders a project→day retrospective: for each project active on the target day " +
 			"(or window), its sessions, its curated entries condensed into short summaries, and its " +
 			"breadcrumbs. <day> is the V5 day grammar (YYYY-MM-DD, today, yesterday, -Nd); default: " +
 			"yesterday. --since <duration> widens the single day into a window ending at <day> (-Nd or " +
 			"-Nw; never \"all\" — the window is always anchored to a fixed day, the same posture " +
-			"`plumbing retro` takes). Every session with a curated entry is summarized through the " +
+			"`plumbing retro` takes). --days N is the same window counted in days (N days ending at " +
+			"<day>; --days 15 is --since -14d; not with --since). Every session with a curated entry " +
+			"is summarized through the " +
 			"configured LLM endpoint (SURFACE V12) using the retro-summary prompt pair; a session with " +
-			"no entry body still lists (state, title), with no summary. Summaries are served from a " +
+			"no entry body still lists (state, title), with no summary. A noise session (dismissed, " +
+			"not substantive, or interrupted: at most one user message in under a minute) is never " +
+			"summarized. Summaries are served from a " +
 			"content-fingerprinted cache under $XDG_CACHE_HOME/clast/retro/ so an unchanged session is " +
 			"not re-summarized on a later run; --refresh bypasses the cache and rewrites every summary " +
 			"it produces. A window with no entry-bearing session at all needs no llm configuration — " +
 			"no endpoint call is made for it. This flow writes nothing — it renders a document, it does " +
-			"not curate.",
+			"not curate. Human output is markdown, project → day → session: a \"## <project>\" " +
+			"heading, a bold day label per day with sessions (none for a single-day window), one " +
+			"bullet per session (title, short id in an HTML comment, summary nested under it), the " +
+			"project's breadcrumbs after its days, and a last line that counts the noise sessions it " +
+			"does not list (--json keeps them, noise: true).",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())
@@ -71,7 +80,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			windowStart, err := retroplumbing.ResolveWindowStart(day, since)
+			windowStart, err := retroplumbing.ResolveWindowStart(day, since, retroplumbing.DaysFlag(cmd, days))
 			if err != nil {
 				return err
 			}
@@ -118,7 +127,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				for _, g := range doc.Groups {
 					total += len(g.Sessions)
 				}
-				if _, err := fmt.Fprintf(streams.Err,
+				if _, err := fmt.Fprintf(
+					streams.Err,
 					"retro: %s to %s, %d project(s), %d session(s), %d summary/summaries (%d cache hit(s), %d request(s))\n",
 					doc.WindowStart, doc.Day, len(doc.Groups), total, len(summaries), stats.CacheHits, stats.Requests,
 				); err != nil {
@@ -135,6 +145,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&since, "since", "", "widen <day> into a window this many days back (-Nd or -Nw); default: no widening, exactly <day>")
+	cmd.Flags().IntVar(&days, "days", 0, "a window of N days ending at <day> (N >= 1; --days 1 is exactly <day>, the same as --since -(N-1)d)")
+	cmd.MarkFlagsMutuallyExclusive("since", "days")
 	cmd.Flags().BoolVar(&refresh, "refresh", false, "bypass the summary cache and re-summarize every entry-bearing session")
 
 	surface.Annotate(cmd, surface.LLM)
@@ -161,17 +173,25 @@ func displaySlug(slug string) string {
 
 type sessionRowJSON struct {
 	journal.Session
-	State string `json:"state"`
-	Stale bool   `json:"stale"`
-	Title string `json:"title"`
+	State       string `json:"state"`
+	Stale       bool   `json:"stale"`
+	Title       string `json:"title"`
+	DurationS   int64  `json:"duration_s"`
+	Subagents   int    `json:"subagents"`
+	Noise       bool   `json:"noise"`
+	NoiseReason string `json:"noise_reason,omitempty"`
 }
 
 type entryRowJSON struct {
 	journal.Session
-	Title   string   `json:"title"`
-	Tags    []string `json:"tags"`
-	Body    string   `json:"body"`
-	Summary string   `json:"summary"`
+	Title       string   `json:"title"`
+	Tags        []string `json:"tags"`
+	Body        string   `json:"body"`
+	Summary     string   `json:"summary"`
+	DurationS   int64    `json:"duration_s"`
+	Subagents   int      `json:"subagents"`
+	Noise       bool     `json:"noise"`
+	NoiseReason string   `json:"noise_reason,omitempty"`
 }
 
 type breadcrumbJSON struct {
@@ -190,10 +210,14 @@ type projectJSON struct {
 
 func sessionRowPayload(r retroplumbing.SessionRow) sessionRowJSON {
 	return sessionRowJSON{
-		Session: r.Item.Session,
-		State:   string(r.Item.State()),
-		Stale:   r.Item.Stale(),
-		Title:   r.Title,
+		Session:     r.Item.Session,
+		State:       string(r.Item.State()),
+		Stale:       r.Item.Stale(),
+		Title:       r.Title,
+		DurationS:   int64(r.Duration / time.Second),
+		Subagents:   r.Subagents,
+		Noise:       r.Noise(),
+		NoiseReason: r.NoiseReason,
 	}
 }
 
@@ -203,11 +227,15 @@ func entryRowPayload(e FoldedEntry) entryRowJSON {
 		tags = []string{}
 	}
 	return entryRowJSON{
-		Session: e.Item.Session,
-		Title:   e.Entry.Title,
-		Tags:    tags,
-		Body:    e.Entry.Body,
-		Summary: e.Summary,
+		Session:     e.Item.Session,
+		Title:       e.Entry.Title,
+		Tags:        tags,
+		Body:        e.Entry.Body,
+		Summary:     e.Summary,
+		DurationS:   int64(e.Duration / time.Second),
+		Subagents:   e.Subagents,
+		Noise:       e.Noise(),
+		NoiseReason: e.NoiseReason,
 	}
 }
 
@@ -257,99 +285,11 @@ func writeJSON(streams *iostreams.Streams, doc Document) error {
 	return err
 }
 
-// writeHuman renders the folded document as readable markdown — plumbing
-// retro's own writeHuman, with each entry's full body replaced by its
-// condensed summary (flows/retro.md §3: "a condensed summary in place of
-// the full entry body"). No byte promise (HANDOFF §8).
+// writeHuman renders the folded document as readable markdown through
+// plumbing retro's own renderer (retroplumbing.WriteHuman), so both verbs
+// share one layout — project → day → session — with each session's
+// condensed summary nested under its bullet in place of the full entry
+// body (flows/retro.md §3).
 func writeHuman(streams *iostreams.Streams, doc Document) error {
-	if doc.WindowStart == doc.Day {
-		if _, err := fmt.Fprintf(streams.Out, "# Retro: %s\n", doc.Day); err != nil {
-			return err
-		}
-	} else {
-		if _, err := fmt.Fprintf(streams.Out, "# Retro: %s to %s\n", doc.WindowStart, doc.Day); err != nil {
-			return err
-		}
-	}
-
-	if len(doc.Groups) == 0 && len(doc.GlobalBreadcrumbs) == 0 {
-		_, err := fmt.Fprintln(streams.Out, "\nNothing happened in this window.")
-		return err
-	}
-
-	for _, g := range doc.Groups {
-		heading := displaySlug(g.Slug)
-		if heading == "" {
-			heading = "(no project)"
-		}
-		if _, err := fmt.Fprintf(streams.Out, "\n## %s\n", heading); err != nil {
-			return err
-		}
-
-		if len(g.Sessions) > 0 {
-			if _, err := fmt.Fprintln(streams.Out, "\n### Sessions"); err != nil {
-				return err
-			}
-			for _, r := range g.Sessions {
-				line := fmt.Sprintf("- %s  %s  %s", r.Item.Key.DirName(), r.Day, stateColumn(r.Item))
-				if r.Item.State() == journal.StateCurated && r.Title != "" {
-					line += "  " + r.Title
-				}
-				if _, err := fmt.Fprintln(streams.Out, line); err != nil {
-					return err
-				}
-			}
-		}
-
-		if len(g.Entries) > 0 {
-			if _, err := fmt.Fprintln(streams.Out, "\n### Summaries"); err != nil {
-				return err
-			}
-			for i, e := range g.Entries {
-				if i > 0 {
-					if _, err := fmt.Fprintln(streams.Out, "\n---"); err != nil {
-						return err
-					}
-				}
-				if _, err := fmt.Fprintf(streams.Out, "\n#### %s (%s, %s)\n\n%s\n",
-					e.Entry.Title, e.Day, e.Item.Key.DirName(), e.Summary); err != nil {
-					return err
-				}
-			}
-		}
-
-		if len(g.Breadcrumbs) > 0 {
-			if _, err := fmt.Fprintln(streams.Out, "\n### Breadcrumbs"); err != nil {
-				return err
-			}
-			for _, c := range g.Breadcrumbs {
-				if _, err := fmt.Fprintf(streams.Out, "- %s  %s\n", c.At.Local().Format("15:04"), c.Text); err != nil {
-					return err
-				}
-			}
-		}
-	}
-
-	if len(doc.GlobalBreadcrumbs) > 0 {
-		if _, err := fmt.Fprintln(streams.Out, "\n## Global breadcrumbs"); err != nil {
-			return err
-		}
-		for _, c := range doc.GlobalBreadcrumbs {
-			if _, err := fmt.Fprintf(streams.Out, "- %s  %s\n", c.At.Local().Format("15:04"), c.Text); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// stateColumn renders a session's state column, appending " (stale)" per
-// M7 when it applies — plumbing retro's/wake's/sessions'/brief's own
-// stateColumn, repeated here.
-func stateColumn(item journal.WalkItem) string {
-	s := string(item.State())
-	if item.Stale() {
-		s += " (stale)"
-	}
-	return s
+	return retroplumbing.WriteHuman(streams.Out, doc.HumanDoc())
 }

@@ -2,7 +2,9 @@ package journal
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 )
 
 // SessionKey is a session's identity per M11: the (harness, native id)
@@ -93,6 +95,35 @@ func TranscriptPathByDir(dir, artifact string) (string, error) {
 		return "", fmt.Errorf("journal: transcript artifact %q escapes the session directory", artifact)
 	}
 	return filepath.Join(dir, filepath.FromSlash(artifact)), nil
+}
+
+// SubagentsDir is the subagents/ directory inside a session's directory:
+// the harness's subagent transcripts (agent-<id>.jsonl) and their
+// agent-<id>.meta.json siblings, copied there verbatim at capture (the
+// claude source's sidecars). Most sessions, and every harness without
+// per-subagent files, have none.
+func SubagentsDir(root, shard string, key SessionKey) string {
+	return filepath.Join(SessionDir(root, shard, key), "subagents")
+}
+
+// CountSubagents counts the *.meta.json files in a session's
+// SubagentsDir — one per captured subagent. A missing directory is zero,
+// not an error.
+func CountSubagents(root, shard string, key SessionKey) (int, error) {
+	entries, err := os.ReadDir(SubagentsDir(root, shard, key))
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("journal: listing subagents of %s: %w", key.DirName(), err)
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".meta.json") {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // ProjectDir returns a project's directory, projects/<slug>, under root.

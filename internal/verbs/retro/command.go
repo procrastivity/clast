@@ -115,9 +115,13 @@ var outputSchema = fmt.Sprintf(`{
 								%[1]s,
 								"state": {"type": "string"},
 								"stale": {"type": "boolean"},
-								"title": {"type": "string"}
+								"title": {"type": "string"},
+								"duration_s": {"type": "integer"},
+								"subagents": {"type": "integer"},
+								"noise": {"type": "boolean"},
+								"noise_reason": {"type": "string"}
 							},
-							"required": [%[2]s, "state", "stale", "title"]
+							"required": [%[2]s, "state", "stale", "title", "duration_s", "subagents", "noise"]
 						}
 					},
 					"entries": {
@@ -128,9 +132,13 @@ var outputSchema = fmt.Sprintf(`{
 								%[1]s,
 								"title": {"type": "string"},
 								"tags": {"type": "array", "items": {"type": "string"}},
-								"body": {"type": "string"}
+								"body": {"type": "string"},
+								"duration_s": {"type": "integer"},
+								"subagents": {"type": "integer"},
+								"noise": {"type": "boolean"},
+								"noise_reason": {"type": "string"}
 							},
-							"required": [%[2]s, "title", "tags", "body"]
+							"required": [%[2]s, "title", "tags", "body", "duration_s", "subagents", "noise"]
 						}
 					},
 					"breadcrumbs": {"type": "array", "items": %[3]s}
@@ -148,22 +156,31 @@ var outputSchema = fmt.Sprintf(`{
 // own spec bullet writes it (C3.8) — brief's/show's own convention.
 func Command(streams *iostreams.Streams) *cobra.Command {
 	var since string
+	var days int
 
 	cmd := &cobra.Command{
 		Use:   "retro [<day>]",
-		Short: "the retro shape's day→project document (V8/V20)",
-		Long: "retro emits the retro shape's day→project document: per project, the day's sessions " +
-			"with state and titles, the entry body for sessions that have one, and the day's " +
+		Short: "the retro shape's project→day document (V8/V20)",
+		Long: "retro emits the retro shape's project→day document: per project, the window's sessions " +
+			"with state and titles, the entry body for sessions that have one, and the window's " +
 			"breadcrumbs. <day> is the V5 day grammar (YYYY-MM-DD, today, yesterday, -Nd — the same " +
 			"journal.ParseDay every --day flag on this surface already accepts); default: yesterday. " +
 			"--since <duration> widens the single day into a window ending at <day> and starting " +
 			"<duration> earlier (-Nd or -Nw; day - duration through day, inclusive) — absent, the " +
-			"window is exactly the one day. Unlike sessions'/wake's/brief's own --since, \"all\" is not " +
+			"window is exactly the one day. --days N is the same window counted in days: N days " +
+			"ending at <day> (--days 15 is --since -14d; --days 1 is exactly <day>; N >= 1; not " +
+			"with --since). Each session row carries derived facts: duration_s, subagents, and " +
+			"noise/noise_reason (dismissed, not substantive, or interrupted — no real work). Unlike sessions'/wake's/brief's own --since, \"all\" is not " +
 			"accepted here: retro's window is anchored to a fixed day, never to \"now\", and " +
 			"breadcrumbs have no unbounded reader to widen against (finding). A project named only by " +
 			"a breadcrumb in the window (no session) still gets its own group; a slug-null breadcrumb " +
 			"is reported separately, outside every project group. Groups sort alphabetically by " +
-			"project slug (the no-project bucket first). Human output is a readable markdown document; " +
+			"project slug: registered projects, then unregistered clones, then the no-project bucket " +
+			"last. Noise sessions stay in --json (noise: true). Human output is a readable markdown document, " +
+			"project → day → session: a \"## <project>\" heading, a bold day label per day with sessions " +
+			"(none for a single-day window), one bullet per session (title, short id in an HTML " +
+			"comment, entry body nested under it), the project's breadcrumbs after its days, and a " +
+			"last line that counts the noise sessions it does not list. " +
 			"--json is the structure, schema filled. Pure query: no writes, no LLM calls — the " +
 			"fingerprinted summary cache (V7/V11) is the llm retro verb's own private state, never " +
 			"this verb's.",
@@ -192,7 +209,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			windowStart, err := ResolveWindowStart(day, since)
+			windowStart, err := ResolveWindowStart(day, since, DaysFlag(cmd, days))
 			if err != nil {
 				return err
 			}
@@ -216,11 +233,13 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			if flags.JSON {
 				return writeJSON(streams, result)
 			}
-			return writeHuman(streams, result)
+			return WriteHuman(streams.Out, result.HumanDoc())
 		},
 	}
 
 	cmd.Flags().StringVar(&since, "since", "", "widen <day> into a window this many days back (-Nd or -Nw); default: no widening, exactly <day>")
+	cmd.Flags().IntVar(&days, "days", 0, "a window of N days ending at <day> (N >= 1; --days 1 is exactly <day>, the same as --since -(N-1)d)")
+	cmd.MarkFlagsMutuallyExclusive("since", "days")
 
 	manifest.SetOutputSchema(cmd, json.RawMessage(outputSchema))
 	surface.Annotate(cmd, surface.Plumbing)
@@ -240,7 +259,22 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 // command shares this exact composition, so it calls this one function
 // rather than hand-copying it — the wake.ConfiguredAutoMinChars
 // precedent.
-func ResolveWindowStart(day journal.Day, since string) (journal.Day, error) {
+//
+// days is --days N (nil when the flag was not given; DaysFlag): a window
+// of N days ending at day, so the lower bound is day - (N-1) — "--days
+// 15" is "--since -14d", and "--days 1" is exactly day. N must be at
+// least 1, and --days and --since cannot both be given (each verb also
+// marks the two flags mutually exclusive, so Cobra refuses that first).
+func ResolveWindowStart(day journal.Day, since string, days *int) (journal.Day, error) {
+	if days != nil {
+		if since != "" {
+			return "", fmt.Errorf("retro: --days and --since cannot be used together")
+		}
+		if *days < 1 {
+			return "", fmt.Errorf("retro: invalid --days %d: want a whole number of days, at least 1", *days)
+		}
+		return day.AddDays(-(*days - 1))
+	}
 	if since == "" {
 		return day, nil
 	}
@@ -249,6 +283,17 @@ func ResolveWindowStart(day journal.Day, since string) (journal.Day, error) {
 		return "", err
 	}
 	return day.AddDays(-n)
+}
+
+// DaysFlag returns ResolveWindowStart's days argument for cmd's --days
+// flag: nil when the flag was not given, so an explicit "--days 0" is
+// refused rather than read as "absent". Exported for retroverb, which
+// declares the same flag (the ResolveWindowStart precedent).
+func DaysFlag(cmd *cobra.Command, days int) *int {
+	if !cmd.Flags().Changed("days") {
+		return nil
+	}
+	return &days
 }
 
 // displaySlug renders a group's slug for --json/human output: "" for the
@@ -265,20 +310,33 @@ func displaySlug(slug string) string {
 // sessionRowJSON is one session's --json shape — sessions'/wake's/
 // brief's own rowJSON, repeated here for the same unexported-elsewhere
 // reason those three duplicate it from each other.
+//
+// duration_s, subagents, noise, and noise_reason are SessionFacts:
+// derived by retro, not read off session.json. noise_reason is omitted
+// when noise is false.
 type sessionRowJSON struct {
 	journal.Session
-	State string `json:"state"`
-	Stale bool   `json:"stale"`
-	Title string `json:"title"`
+	State       string `json:"state"`
+	Stale       bool   `json:"stale"`
+	Title       string `json:"title"`
+	DurationS   int64  `json:"duration_s"`
+	Subagents   int    `json:"subagents"`
+	Noise       bool   `json:"noise"`
+	NoiseReason string `json:"noise_reason,omitempty"`
 }
 
 // entryRowJSON is one gathered entry's --json shape — brief's own
-// entryJSON, repeated here.
+// entryJSON, repeated here, plus the same SessionFacts fields
+// sessionRowJSON carries.
 type entryRowJSON struct {
 	journal.Session
-	Title string   `json:"title"`
-	Tags  []string `json:"tags"`
-	Body  string   `json:"body"`
+	Title       string   `json:"title"`
+	Tags        []string `json:"tags"`
+	Body        string   `json:"body"`
+	DurationS   int64    `json:"duration_s"`
+	Subagents   int      `json:"subagents"`
+	Noise       bool     `json:"noise"`
+	NoiseReason string   `json:"noise_reason,omitempty"`
 }
 
 // breadcrumbJSON is one breadcrumb's --json shape — breadcrumbs'/brief's
@@ -300,10 +358,14 @@ type projectJSON struct {
 
 func sessionRowPayload(r SessionRow) sessionRowJSON {
 	return sessionRowJSON{
-		Session: r.Item.Session,
-		State:   string(r.Item.State()),
-		Stale:   r.Item.Stale(),
-		Title:   r.Title,
+		Session:     r.Item.Session,
+		State:       string(r.Item.State()),
+		Stale:       r.Item.Stale(),
+		Title:       r.Title,
+		DurationS:   int64(r.Duration / time.Second),
+		Subagents:   r.Subagents,
+		Noise:       r.Noise(),
+		NoiseReason: r.NoiseReason,
 	}
 }
 
@@ -312,7 +374,16 @@ func entryRowPayload(r EntryRow) entryRowJSON {
 	if tags == nil {
 		tags = []string{}
 	}
-	return entryRowJSON{Session: r.Item.Session, Title: r.Entry.Title, Tags: tags, Body: r.Entry.Body}
+	return entryRowJSON{
+		Session:     r.Item.Session,
+		Title:       r.Entry.Title,
+		Tags:        tags,
+		Body:        r.Entry.Body,
+		DurationS:   int64(r.Duration / time.Second),
+		Subagents:   r.Subagents,
+		Noise:       r.Noise(),
+		NoiseReason: r.NoiseReason,
+	}
 }
 
 func breadcrumbPayload(c journal.BreadcrumbEntry) breadcrumbJSON {
@@ -359,99 +430,4 @@ func writeJSON(streams *iostreams.Streams, result Result) error {
 	}
 	_, err = fmt.Fprintln(streams.Out, string(b))
 	return err
-}
-
-// writeHuman renders the day→project document as readable markdown (V8:
-// a document verb, not a listing) — no byte promise (HANDOFF §8).
-func writeHuman(streams *iostreams.Streams, result Result) error {
-	if result.WindowStart == result.Day {
-		if _, err := fmt.Fprintf(streams.Out, "# Retro: %s\n", result.Day); err != nil {
-			return err
-		}
-	} else {
-		if _, err := fmt.Fprintf(streams.Out, "# Retro: %s to %s\n", result.WindowStart, result.Day); err != nil {
-			return err
-		}
-	}
-
-	if len(result.Groups) == 0 && len(result.GlobalBreadcrumbs) == 0 {
-		_, err := fmt.Fprintln(streams.Out, "\nNothing happened in this window.")
-		return err
-	}
-
-	for _, g := range result.Groups {
-		heading := displaySlug(g.Slug)
-		if heading == "" {
-			heading = "(no project)"
-		}
-		if _, err := fmt.Fprintf(streams.Out, "\n## %s\n", heading); err != nil {
-			return err
-		}
-
-		if len(g.Sessions) > 0 {
-			if _, err := fmt.Fprintln(streams.Out, "\n### Sessions"); err != nil {
-				return err
-			}
-			for _, r := range g.Sessions {
-				line := fmt.Sprintf("- %s  %s  %s", r.Item.Key.DirName(), r.Day, stateColumn(r.Item))
-				if r.Item.State() == journal.StateCurated && r.Title != "" {
-					line += "  " + r.Title
-				}
-				if _, err := fmt.Fprintln(streams.Out, line); err != nil {
-					return err
-				}
-			}
-		}
-
-		if len(g.Entries) > 0 {
-			if _, err := fmt.Fprintln(streams.Out, "\n### Entries"); err != nil {
-				return err
-			}
-			for i, e := range g.Entries {
-				if i > 0 {
-					if _, err := fmt.Fprintln(streams.Out, "\n---"); err != nil {
-						return err
-					}
-				}
-				if _, err := fmt.Fprintf(streams.Out, "\n#### %s (%s, %s)\n\n%s\n",
-					e.Entry.Title, e.Day, e.Item.Key.DirName(), e.Entry.Body); err != nil {
-					return err
-				}
-			}
-		}
-
-		if len(g.Breadcrumbs) > 0 {
-			if _, err := fmt.Fprintln(streams.Out, "\n### Breadcrumbs"); err != nil {
-				return err
-			}
-			for _, c := range g.Breadcrumbs {
-				if _, err := fmt.Fprintf(streams.Out, "- %s  %s\n", c.At.Local().Format("15:04"), c.Text); err != nil {
-					return err
-				}
-			}
-		}
-	}
-
-	if len(result.GlobalBreadcrumbs) > 0 {
-		if _, err := fmt.Fprintln(streams.Out, "\n## Global breadcrumbs"); err != nil {
-			return err
-		}
-		for _, c := range result.GlobalBreadcrumbs {
-			if _, err := fmt.Fprintf(streams.Out, "- %s  %s\n", c.At.Local().Format("15:04"), c.Text); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// stateColumn renders a session's state column, appending " (stale)" per
-// M7 when it applies — wake's/sessions'/brief's own stateColumn, repeated
-// here.
-func stateColumn(item journal.WalkItem) string {
-	s := string(item.State())
-	if item.Stale() {
-		s += " (stale)"
-	}
-	return s
 }

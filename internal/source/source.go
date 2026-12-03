@@ -92,7 +92,25 @@ type Facts struct {
 	// rather than only in a transient capture-time diagnostic. Sources
 	// whose copy is whole by construction (a local file) never set it.
 	Incomplete bool
+	// EndedInterrupted marks a session whose conversation ends at a user
+	// interrupt, with no reply after it (claude: the last
+	// "[Request interrupted by user…]" record has no assistant entry
+	// after it; pi: the last assistant message on the leaf path has
+	// stopReason "aborted"). A source whose harness records no such
+	// marker leaves it false.
+	EndedInterrupted bool
 }
+
+// FactsVersion is the revision of the fact rules Capture applies, which
+// capture stamps into session.json's facts_version. It exists for the
+// facts backfill: a fact added after sessions were already captured is
+// absent from their documents, and an omitempty zero cannot tell
+// "computed false" from "never computed" — the stamp can. An unchanged
+// session recorded below this version has its new facts recomputed
+// (see Rescan) and its session.json rewritten in place, once.
+//
+// History: 0 (absent) — the original facts; 1 — adds EndedInterrupted.
+const FactsVersion = 1
 
 // Diagnostic is one unreadable or skipped thing a source met while
 // working: an unparseable session, a stat that failed, a line too
@@ -209,6 +227,20 @@ type Supersede interface {
 	// what the journal already holds; why is disclosure text for the
 	// diagnostic when ok is false.
 	Supersedes(ctx context.Context, d Discovered, prior journal.Session, facts Facts) (ok bool, why string)
+}
+
+// Rescan is an OPTIONAL interface a Source may also implement, in the
+// same mold as Unchanged and Supersede: it re-derives Facts from a
+// committed transcript copy, for the facts backfill — an unchanged
+// session whose session.json predates FactsVersion. The verb opens the
+// copy (transcript, streamed) and takes only the facts added since
+// prior's facts_version; everything already recorded (counts,
+// timestamps, the fingerprint) stands as captured, so the rewrite can
+// never make a curated session stale (M7). A source without it reports
+// none of the facts added since version 0, so their zero value is
+// already the computed answer and the verb only stamps the version.
+type Rescan interface {
+	RescanFacts(ctx context.Context, transcript io.Reader, prior journal.Session) (Facts, error)
 }
 
 // Turn is one rendered conversation turn: who spoke, and what they said

@@ -45,13 +45,14 @@ type message struct {
 // extract, plus the count of lines that would not parse (tolerant
 // posture — counted, skipped, never fatal).
 type facts struct {
-	CWD            string
-	Branch         string
-	StartedAt      time.Time
-	LastActiveAt   time.Time
-	UserCount      int
-	AssistantCount int
-	BadLines       int
+	CWD              string
+	Branch           string
+	StartedAt        time.Time
+	LastActiveAt     time.Time
+	UserCount        int
+	AssistantCount   int
+	EndedInterrupted bool
+	BadLines         int
 }
 
 // scanTranscript extracts facts from one session transcript in a single
@@ -84,6 +85,16 @@ func scanTranscript(path string) (facts, error) {
 //   - StartedAt is the first parseable timestamp, LastActiveAt the
 //     latest — bookkeeping entries (queue-operation and friends)
 //     count for liveness even though they are not conversation.
+//   - EndedInterrupted is true when the main transcript ends at the
+//     harness's interrupt record — no assistant reply after the last
+//     one. The record is a type "user" entry whose content is exactly
+//     "[Request interrupted by user]" or "[Request interrupted by user
+//     for tool use]", written as one text block in an array, or
+//     (defensively) as a plain string. An interrupt the session went on
+//     past (a rejected tool call mid-session) does not count: on real
+//     data that shape carried a full session of work. The record is
+//     harness-written, not the user speaking, so it never counts in
+//     UserCount in either shape.
 //   - UserCount counts human prompts only: type "user", content a plain
 //     string, not isMeta, origin absent or kind "human". Peer-injected
 //     turns, task notifications, and tool_result carriers (content an
@@ -124,6 +135,10 @@ func scanLine(raw []byte, out *facts, seen map[string]struct{}) {
 
 	switch e.Type {
 	case "user":
+		if isInterruptMarker(e) {
+			out.EndedInterrupted = true
+			return
+		}
 		if !isHumanPrompt(e) {
 			return
 		}
@@ -141,6 +156,9 @@ func scanLine(raw []byte, out *facts, seen map[string]struct{}) {
 		out.UserCount++
 	} else {
 		out.AssistantCount++
+		// A reply after an interrupt means the session went on: only a
+		// transcript that ends at the interrupt was abandoned there.
+		out.EndedInterrupted = false
 	}
 }
 
@@ -159,4 +177,40 @@ func isHumanPrompt(e entry) bool {
 		return false // block-array content: a tool_result carrier, not a prompt.
 	}
 	return e.Origin == nil || e.Origin.Kind == "human"
+}
+
+// interruptMarkers are the texts Claude Code writes as a type-"user"
+// record when the user interrupts a reply or a tool call.
+var interruptMarkers = map[string]bool{
+	"[Request interrupted by user]":              true,
+	"[Request interrupted by user for tool use]": true,
+}
+
+// isInterruptMarker reports whether a type-"user" entry is the harness's
+// interrupt record. Real transcripts carry it as an array holding one
+// text block; a plain-string content is accepted too. Only an exact
+// match counts: a prompt or tool result that quotes the marker inside
+// longer text is not an interrupt.
+func isInterruptMarker(e entry) bool {
+	var m message
+	if json.Unmarshal(e.Message, &m) != nil {
+		return false
+	}
+	var text string
+	if json.Unmarshal(m.Content, &text) == nil {
+		return interruptMarkers[text]
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(m.Content, &blocks) != nil {
+		return false
+	}
+	for _, b := range blocks {
+		if b.Type == "text" && interruptMarkers[b.Text] {
+			return true
+		}
+	}
+	return false
 }

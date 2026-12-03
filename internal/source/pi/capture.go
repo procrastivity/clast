@@ -63,16 +63,42 @@ func (s *Source) Capture(ctx context.Context, d source.Discovered, write source.
 		)})
 	}
 	return source.Facts{
-		StartedAt:    sc.hdr.Timestamp,
-		LastActiveAt: r.lastActive,
-		Counts:       journal.SessionCounts{User: r.user, Assistant: r.assistant},
-		Substantive:  r.substantive,
+		StartedAt:        sc.hdr.Timestamp,
+		LastActiveAt:     r.lastActive,
+		Counts:           journal.SessionCounts{User: r.user, Assistant: r.assistant},
+		Substantive:      r.substantive,
+		EndedInterrupted: r.interrupted,
 		Transcript: journal.TranscriptFingerprint{
 			Format: Format,
 			Lines:  sc.lines,
 			SHA256: hex.EncodeToString(sc.h.Sum(nil)),
 		},
 	}, diags, nil
+}
+
+// RescanFacts implements source.Rescan: the same scan Capture runs,
+// over a committed transcript copy, for the facts backfill. The header
+// is validated against the recorded session id; the fingerprint is
+// left zero — the verb keeps the recorded one.
+func (s *Source) RescanFacts(ctx context.Context, transcript io.Reader, prior journal.Session) (source.Facts, error) {
+	sc := newScan(prior.SessionID)
+	if _, err := io.Copy(sc, &ctxReader{ctx: ctx, r: transcript}); err != nil && sc.fatal == nil {
+		return source.Facts{}, fmt.Errorf("pi: rescanning transcript copy: %w", err)
+	}
+	if sc.fatal == nil {
+		sc.finish()
+	}
+	if sc.fatal != nil {
+		return source.Facts{}, fmt.Errorf("pi: rescanning transcript copy: %w", sc.fatal)
+	}
+	r := sc.result()
+	return source.Facts{
+		StartedAt:        sc.hdr.Timestamp,
+		LastActiveAt:     r.lastActive,
+		Counts:           journal.SessionCounts{User: r.user, Assistant: r.assistant},
+		Substantive:      r.substantive,
+		EndedInterrupted: r.interrupted,
+	}, nil
 }
 
 // ctxReader fails reads once ctx is done, so a cancelled capture stops
