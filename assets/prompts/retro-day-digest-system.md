@@ -14,12 +14,12 @@ Items:
 
 Text:
 - One or two short sentences in plain past tense.
-- Start with a bold lead. When there is an issue or MR id, put it first: **#1570:** or **MR !2960:**. Otherwise name the thing: **Playwright in Docker:**.
+- Start with a bold lead. When there is an issue, MR or PR id, put it first: **#1570:**, **MR !2960:** or **PR #4:**. Otherwise name the thing: **Playwright in Docker:**.
 - Say what changed, then the result. For merged cards, give the result of the last card.
 - Do not repeat the Open lines. They are kept apart from the items.
 
 Rules:
 - Use only what the cards state. Do not invent detail, numbers or merge state.
-- Keep identifiers verbatim: project names, ticket ids, MR numbers.
+- Keep identifiers verbatim: project names, ticket ids, MR and PR numbers.
 - Write short sentences in active voice. Do not join clauses with dashes.
 - No preamble, headings or code fences.

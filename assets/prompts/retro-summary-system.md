@@ -20,8 +20,8 @@ Kind is what the session was. Write one value:
 - work: all other sessions.
 
 The headline is at most 30 words, in one or two sentences of plain past tense:
-- Start with a bold lead that names the thing. When there is an issue or MR id, put it first: **#1570:** or **Edge publish-on-change (PR #4):**.
-- Say what changed in plain words, then the result: the MR merged or opened, the review verdict, or one headline number.
+- Start with a bold lead that names the thing. When there is an issue, MR or PR id, put it first: **#1570:**, **MR !2960:** or **Edge publish-on-change (PR #4):**.
+- Say what changed in plain words, then the result: the MR or PR merged or opened, the review verdict, or one headline number.
 - Give the root cause only when it is the story.
 - Drop commit SHAs, file paths, test counts, draft-note ids, scratch paths and branch names, unless one of them is the headline.
 
@@ -29,6 +29,6 @@ Open lines: zero, one or two. Write one only for work that is clearly still open
 
 Rules:
 - Use only what the facts and the body state. Do not invent detail or motivation.
-- Keep identifiers verbatim: project names, ticket ids, MR numbers.
+- Keep identifiers verbatim: project names, ticket ids, MR and PR numbers.
 - Write short sentences in active voice. Use one name for one thing. Do not join clauses with dashes.
 - No preamble, headers, title line, tags or code fences.
