@@ -39,7 +39,10 @@ import (
 //
 // Blocks are separated by exactly one blank line, and the page ends
 // with one newline.
-func WriteRollupHuman(w io.Writer, doc Document, d Digests, r Rollup, mode AgentSessions) error {
+//
+// Each of notices that is not "" follows the Hidden notice as its own
+// block (the failure footer).
+func WriteRollupHuman(w io.Writer, doc Document, d Digests, r Rollup, mode AgentSessions, notices ...string) error {
 	singleDay := doc.WindowStart == doc.Day
 	linker := retroplumbing.NewRefLinker()
 	byID, all := windowRefs(doc)
@@ -124,6 +127,12 @@ func WriteRollupHuman(w io.Writer, doc Document, d Digests, r Rollup, mode Agent
 		blocks = append(blocks, footer)
 	}
 	for _, n := range doc.HumanDoc(mode).Notices {
+		if n != "" {
+			blocks = append(blocks, n)
+		}
+	}
+
+	for _, n := range notices {
 		if n != "" {
 			blocks = append(blocks, n)
 		}

@@ -41,6 +41,10 @@ const (
 	agentLegend = "🤖 = mostly agent-run (agents built it; the user planned or reviewed)."
 )
 
+// summaryFailedMark follows the title of a session whose summary request
+// failed.
+const summaryFailedMark = "(summary failed)"
+
 // judgedNoise reports whether c is a new-format card whose Kind says the
 // model judged the session no real work.
 func judgedNoise(c Card) bool { return c.Structured && c.Kind == KindNoise }
@@ -89,6 +93,8 @@ func (d Document) NoiseTally() retroplumbing.NoiseTally {
 //     leaves the session out and counts it in a "Hidden: …" notice; full
 //     keeps the "🤖 " bullet and nests its Open lines as
 //     "- Open: <item>";
+//   - a session whose summary request failed: its title and
+//     "(summary failed)", with no note;
 //   - a judged-noise card (Kind noise): left out, counted in the noise
 //     footer as "judged noise".
 //
@@ -114,6 +120,15 @@ func (d Document) HumanDoc(mode AgentSessions) retroplumbing.HumanDoc {
 			key := r.Item.Key.DirName()
 			e, ok := cards[key]
 			if r.Noise() || !ok {
+				rows = append(rows, r)
+				continue
+			}
+			if e.SummaryFailed {
+				title := r.Title
+				if title == "" {
+					title = e.Entry.Title
+				}
+				titles[key] = strings.TrimSpace(title + " " + summaryFailedMark)
 				rows = append(rows, r)
 				continue
 			}

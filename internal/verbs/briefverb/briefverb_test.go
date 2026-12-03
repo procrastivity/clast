@@ -22,6 +22,9 @@ func cfgWith(baseURL, model string) config.Config {
 		"llm": map[string]any{
 			"base_url": baseURL,
 			"model":    model,
+			// No retries: a failing-stub test must not wait for real
+			// backoff. internal/llm tests cover retries.
+			"retries": 0,
 		},
 	}
 }

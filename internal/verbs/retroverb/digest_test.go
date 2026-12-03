@@ -130,7 +130,7 @@ func TestBuildDigests_SingleCardMakesNoRequest(t *testing.T) {
 	if n := len(stub.Requests()); n != 0 {
 		t.Errorf("requests = %d, want 0", n)
 	}
-	if stats != (retroverb.RollupStats{DigestSkipped: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestSkipped: 1})) {
 		t.Errorf("stats = %+v, want 1 skipped", stats)
 	}
 	want := []retroverb.DayDigest{{
@@ -170,7 +170,7 @@ func TestBuildDigests_MergesCardsInOneRequest(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("requests = %d, want 1", len(reqs))
 	}
-	if stats != (retroverb.RollupStats{DigestRequests: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestRequests: 1})) {
 		t.Errorf("stats = %+v, want 1 request", stats)
 	}
 	user := reqs[0].Messages[len(reqs[0].Messages)-1].Content
@@ -208,7 +208,7 @@ func TestBuildDigests_CacheHitAndRefresh(t *testing.T) {
 	if n := len(stub.Requests()); n != 1 {
 		t.Errorf("requests after a repeat run = %d, want 1", n)
 	}
-	if stats != (retroverb.RollupStats{DigestHits: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestHits: 1})) {
 		t.Errorf("repeat stats = %+v, want 1 hit", stats)
 	}
 	if !reflect.DeepEqual(first, second) {
@@ -222,7 +222,7 @@ func TestBuildDigests_CacheHitAndRefresh(t *testing.T) {
 	if n := len(stub.Requests()); n != 2 {
 		t.Errorf("requests after --refresh = %d, want 2", n)
 	}
-	if stats != (retroverb.RollupStats{DigestRequests: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestRequests: 1})) {
 		t.Errorf("refresh stats = %+v, want 1 request", stats)
 	}
 }
@@ -250,7 +250,7 @@ func TestBuildDigests_OverlapReuse(t *testing.T) {
 	if n := len(stub.Requests()); n != 3 {
 		t.Errorf("total requests = %d, want 3 (1 + the 2 new days)", n)
 	}
-	if stats != (retroverb.RollupStats{DigestHits: 1, DigestRequests: 2}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestHits: 1, DigestRequests: 2})) {
 		t.Errorf("3-day stats = %+v, want 1 hit, 2 requests", stats)
 	}
 	var days []journal.Day
@@ -277,7 +277,7 @@ func TestBuildDigests_DisplaySlugChangeKeepsKey(t *testing.T) {
 		digestGroup{slug: "/srv/app (unregistered)", cwd: "/srv/app"},
 	)
 	d, stats := build(t, wide, retroverb.AgentSessionsLine, client, cacheDir, false)
-	if stats != (retroverb.RollupStats{DigestHits: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestHits: 1})) {
 		t.Errorf("stats = %+v, want 1 hit (display slug change must not miss)", stats)
 	}
 	if got := d.Days[0]; got.GroupKey != "/home/u/app" || got.Slug != "/home/u/app (unregistered)" {
@@ -340,7 +340,7 @@ func TestBuildDigests_HideDropsAgentCards(t *testing.T) {
 	if n := len(stub.Requests()); n != 0 {
 		t.Errorf("requests = %d, want 0 (one human card left)", n)
 	}
-	if stats != (retroverb.RollupStats{DigestSkipped: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestSkipped: 1})) {
 		t.Errorf("stats = %+v, want 1 skipped", stats)
 	}
 	if len(d.Reviews) != 0 {

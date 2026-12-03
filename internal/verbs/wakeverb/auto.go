@@ -18,8 +18,10 @@ import (
 // working set: §5 (promotion) is skipped entirely — "promotion requires a
 // human choice" — and every drafted entry is measured against
 // autoMinChars before writing; a draft that fails to generate, or lands
-// below the threshold, is skipped (never dismissed, never retried — "no
-// reviewer to ask"). A write failure through `curate` is a real error
+// below the threshold, is skipped (never dismissed, never redrafted — "no
+// reviewer to ask"). The llm client has already retried a transient
+// endpoint failure by then, so a failed draft is one that failed after
+// those retries. A write failure through `curate` is a real error
 // (disk, permissions, a validation defect this form's own construction
 // should have prevented) and aborts the run, propagated to the caller —
 // mirroring every other plumbing composition in this tree (curate/
@@ -59,7 +61,7 @@ func RunAuto(ctx context.Context, streams *iostreams.Streams, root string, cutof
 		// lands on a half-drawn status line.
 		rep.Clear()
 		if err != nil {
-			// A draft that fails to generate is skipped, not retried —
+			// A draft that fails to generate is skipped, not redrafted —
 			// there is no reviewer to ask in Auto mode (the flow's own
 			// wording) — but it must never be SILENTLY skipped: print
 			// one diagnostic line naming the session and the error.

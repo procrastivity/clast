@@ -55,6 +55,9 @@ type FoldedEntry struct {
 	retroplumbing.EntryRow
 	Summary string
 	Card    Card
+	// SummaryFailed is true when the LLM request for this entry's summary
+	// failed (Stats.Failed). Summary and Card are then empty.
+	SummaryFailed bool
 }
 
 // FoldedGroup is one project's folded section (§3): the same Sessions/
@@ -90,6 +93,10 @@ type Document struct {
 type Stats struct {
 	CacheHits int
 	Requests  int
+	// Failed holds the sessions whose summary request failed, keyed by
+	// DirName, with the retro.llm-request-failed error. Summarize skips
+	// them and goes on; a failure is never cached.
+	Failed map[string]error
 }
 
 // NoiseTally and HumanDoc (the human document's view of a Document)
@@ -146,9 +153,11 @@ func Summarize(ctx context.Context, result retroplumbing.Result, client *llm.Cli
 
 	// Entries are independent, so a cold window (a first --since run, or
 	// a template/model change) fans out over a small worker pool rather
-	// than paying for every endpoint round trip in series. The first
-	// failure cancels the rest and is the one reported; order of the
-	// returned map is irrelevant, since Fold walks result's own ordering.
+	// than paying for every endpoint round trip in series. A failed LLM
+	// request skips that one session (Stats.Failed) and the others go on.
+	// The first other error, or a cancel of the parent context, cancels
+	// the rest and is the one reported; order of the returned map is
+	// irrelevant, since Fold walks result's own ordering.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -158,7 +167,7 @@ func Summarize(ctx context.Context, result retroplumbing.Result, client *llm.Cli
 	rep := progress.FromContext(ctx)
 	defer rep.Clear()
 	total := len(jobs)
-	rep.Status(statusLabel(0, total, 0))
+	rep.Status(statusLabel(0, total, 0, 0))
 
 	var (
 		mu        sync.Mutex
@@ -174,9 +183,15 @@ func Summarize(ctx context.Context, result retroplumbing.Result, client *llm.Cli
 		go func() {
 			defer wg.Done()
 			for j := range next {
-				text, hit, err := summarizeEntry(ctx, j.slug, result.WindowStart == result.Day, result.Day, j.row, client, cacheDir, refresh)
+				jobCtx := withRetryLabel(ctx, "session "+retroplumbing.ShortID(j.row.Item.Key))
+				text, hit, err := summarizeEntry(jobCtx, j.slug, result.WindowStart == result.Day, result.Day, j.row, client, cacheDir, refresh)
 				mu.Lock()
 				switch {
+				case err != nil && isSkippable(ctx, err):
+					if stats.Failed == nil {
+						stats.Failed = map[string]error{}
+					}
+					stats.Failed[j.row.Item.Key.DirName()] = err
 				case err != nil:
 					if firstErr == nil {
 						firstErr = err
@@ -189,8 +204,8 @@ func Summarize(ctx context.Context, result retroplumbing.Result, client *llm.Cli
 					summaries[j.row.Item.Key.DirName()] = text
 					stats.Requests++
 				}
-				if err == nil {
-					rep.Status(statusLabel(stats.CacheHits+stats.Requests, total, stats.CacheHits))
+				if err == nil || isSkippable(ctx, err) {
+					rep.Status(statusLabel(stats.CacheHits+stats.Requests+len(stats.Failed), total, stats.CacheHits, len(stats.Failed)))
 				}
 				mu.Unlock()
 			}
@@ -216,12 +231,15 @@ dispatch:
 	return summaries, stats, nil
 }
 
-// statusLabel renders Summarize's status line text. The cached part is
-// omitted while no job has been served from the cache.
-func statusLabel(done, total, cached int) string {
+// statusLabel renders Summarize's status line text. The cached and
+// failed parts are omitted while their counts are 0.
+func statusLabel(done, total, cached, failed int) string {
 	label := fmt.Sprintf("summarizing %d/%d", done, total)
 	if cached > 0 {
 		label += fmt.Sprintf(" · %d cached", cached)
+	}
+	if failed > 0 {
+		label += fmt.Sprintf(" · %d failed", failed)
 	}
 	return label
 }
@@ -322,12 +340,19 @@ const unprojectedSlug = "-"
 // skips it), so its FoldedEntry.Summary is "" and its Card is the zero
 // Card. Every non-empty summary is parsed into its Card here, once.
 func Fold(result retroplumbing.Result, summaries map[string]string) Document {
+	return FoldWithFailures(result, summaries, nil)
+}
+
+// FoldWithFailures is Fold that also marks each entry whose DirName is a
+// key of failed (Stats.Failed) as SummaryFailed.
+func FoldWithFailures(result retroplumbing.Result, summaries map[string]string, failed map[string]error) Document {
 	groups := make([]FoldedGroup, len(result.Groups))
 	for i, g := range result.Groups {
 		entries := make([]FoldedEntry, len(g.Entries))
 		for j, row := range g.Entries {
 			summary := summaries[row.Item.Key.DirName()]
-			entries[j] = FoldedEntry{EntryRow: row, Summary: summary}
+			_, isFailed := failed[row.Item.Key.DirName()]
+			entries[j] = FoldedEntry{EntryRow: row, Summary: summary, SummaryFailed: isFailed}
 			if summary != "" {
 				entries[j].Card = ParseCard(summary)
 			}
