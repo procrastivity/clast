@@ -20,6 +20,10 @@ each curated session and fold the result into the rendered document. Do
 not reconstruct the flow from memory or invent a different default
 window — the asset is the one place this shape is defined.
 
+When the user wants the retro for other people (they say "for a
+meeting", "for the team", "presentable", or "for the retro"), follow the
+flow's §5 roll-up as well; otherwise stop at §4.
+
 
 ## Verbs
 

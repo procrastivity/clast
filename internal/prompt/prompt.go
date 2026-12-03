@@ -42,6 +42,14 @@ var (
 	// RetroSummary is the retro flow's per-entry condensation prompt pair
 	// (flows/retro.md §2).
 	RetroSummary = Pair{SystemPath: "prompts/retro-summary-system.md", UserPath: "prompts/retro-summary-user.md"}
+	// RetroDayDigest is the retro roll-up's level-1 prompt pair: one
+	// project's cards on one day merged into digest items (one
+	// "- [<id>,...] [🤖 ]<text>" line each).
+	RetroDayDigest = Pair{SystemPath: "prompts/retro-day-digest-system.md", UserPath: "prompts/retro-day-digest-user.md"}
+	// RetroRollup is the retro roll-up's level-2 prompt pair: the
+	// window's day digests in, the "## At a glance" and "## Carry-over"
+	// sections out.
+	RetroRollup = Pair{SystemPath: "prompts/retro-rollup-system.md", UserPath: "prompts/retro-rollup-user.md"}
 )
 
 // Rendered is one prompt pair, resolved and filled, ready for

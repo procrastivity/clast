@@ -1,0 +1,11 @@
+Project: clast
+Day: 2026-09-10
+
+Cards, in start order:
+
+[claude-aaaa1111] driver: human, kind: research
+**Wake ordering:** Planned the fix for groups sorted by first appearance.
+
+[claude-bbbb2222] driver: human, kind: work
+**Wake ordering (PR #12):** Sorted groups by the most recent activity. PR #12 merged.
+Open: brief empty-state guard still needs a test

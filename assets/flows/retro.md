@@ -135,3 +135,63 @@ reproduce, only a shortcut around repeat LLM calls.
 *Non-normative (skill form):* every summary is produced fresh, with no
 cache — there is no `$XDG_CACHE_HOME` equivalent to check or bypass in
 this form.
+
+## §5 — Roll up (optional)
+
+Roll up the document only when the user asks for it (the verb form's
+`--rollup`). The roll-up replaces §4's per-session bullets with merged
+items, and adds a summary at the top and a list of open work at the end.
+It has two levels.
+
+### §5.1 — Digest each project's day
+
+For each project and each day, take that day's cards with `Kind: work`
+or `Kind: research` (and older summaries, as human work), in start order.
+
+- No such card: the day gets no digest.
+- One card: the card is the digest, with no LLM call.
+- Two or more: merge them with the day-digest prompt pair, resolved
+  through `plumbing asset`: `prompts/retro-day-digest-system.md` and
+  `prompts/retro-day-digest-user.md`. Fill `{{project}}` with the
+  registered slug, or the full working directory for an unregistered
+  group, never the display name; fill `{{day}}`, and `{{cards}}` with one
+  block per card: `[<short id>] driver: <d>, kind: <k>`, the headline,
+  then one `Open: <item>` line per Open item.
+
+The answer is one item per line: `- [<id>,…] [🤖 ]<text>`. Keep 🤖 only
+when every merged card is agent-driven. When an answer leaves out any
+card, discard it and use one item per card.
+
+Cards with `Kind: review` never go into a digest. They become the
+project's review table. When agent-run sessions are hidden, leave agent
+cards out before this step. Digest items never show Open lines, so
+`--agent-sessions full` reads like `line` in a roll-up.
+
+### §5.2 — Roll up the window
+
+For a window of more than one day, merge the digests with the roll-up
+prompt pair: `prompts/retro-rollup-system.md` and
+`prompts/retro-rollup-user.md`. The answer has an `## At a glance`
+section (at most one bullet per project) and a `## Carry-over` section
+(open items still open at the window end). A single-day window skips
+this level.
+
+### §5.3 — Render the roll-up
+
+- The `# Retro:` heading, and the 🤖 legend when a 🤖 item is shown.
+- `## At a glance` (multi-day only, and only when it has bullets), then
+  a `---` line.
+- One `## <project>` section per project with digests, reviews or
+  breadcrumbs: the day labels as in §4, one bullet per digest item ending
+  in its session ids as an HTML comment, then a `**Reviews**` table with
+  the columns `Day | Review`, then the project's breadcrumbs.
+- Global breadcrumbs as in §4, then a `---` line and `## Carry-over`
+  (multi-day only, and only when it has bullets).
+- The noise footer and the `Hidden:` line as in §4. Count noise in Go or
+  by hand; the model never counts.
+
+*Non-normative (verb form):* each day digest is cached under
+`$XDG_CACHE_HOME/clast/retro/digest/`, keyed by that day's rendered
+prompt, so a closed day is not sent again when a later, wider window
+contains it. The window pass is cached under `…/retro/rollup/` and runs
+again only when the window or a digest changes.

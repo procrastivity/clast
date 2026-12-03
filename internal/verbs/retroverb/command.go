@@ -30,6 +30,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 	var days int
 	var refresh bool
 	var agentSessions string
+	var rollup bool
 
 	cmd := &cobra.Command{
 		Use:   "retro [<day>]",
@@ -63,7 +64,10 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"the bullet with the summary nested under it. --agent-sessions hide leaves agent-run " +
 			"sessions out and counts them in a \"Hidden:\" line after the footer; --agent-sessions " +
 			"full shows them like human sessions, plus their Open lines. --json keeps everything " +
-			"(noise sessions with noise: true, each entry's card fields) whatever --agent-sessions says.",
+			"(noise sessions with noise: true, each entry's card fields) whatever --agent-sessions says. " +
+			"--rollup (opt-in) renders the roll-up page instead: each project's work merged into day " +
+			"digests, its reviews in a table, and for a window of several days an \"At a glance\" " +
+			"section and a \"Carry-over\" section; with --json it adds rollup, digests and reviews.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())
@@ -109,16 +113,19 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 
 			var summaries map[string]string
 			var stats Stats
+			var client *llm.Client
+			var cacheDir string
+			llmCtx := ctx
 			if HasEntries(result) {
 				// §2 needs the LLM endpoint — constructed only now, never
 				// before this check, so a zero-entry window never
 				// requires llm configuration at all (mirrors briefverb's
 				// own empty-before-client ordering).
-				client, err := llm.NewClient(cfg)
+				client, err = llm.NewClient(cfg)
 				if err != nil {
 					return err
 				}
-				cacheDir, err := retrocache.Dir()
+				cacheDir, err = retrocache.Dir()
 				if err != nil {
 					return clasterr.New("validation.config", fmt.Sprintf("resolving retro cache directory: %v", err))
 				}
@@ -128,7 +135,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				rep := progress.New(streams, flags)
 				defer rep.Stop()
 
-				summaries, stats, err = Summarize(progress.WithReporter(ctx, rep), result, client, cacheDir, refresh)
+				llmCtx = progress.WithReporter(ctx, rep)
+				summaries, stats, err = Summarize(llmCtx, result, client, cacheDir, refresh)
 				if err != nil {
 					return err
 				}
@@ -136,6 +144,26 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 
 			// §3 — fold summaries into the document.
 			doc := Fold(result, summaries)
+
+			// --rollup: level 1 (day digests), then level 2 (the window
+			// pass) unless the window is a single day. No card, no
+			// client: nothing to digest and no call.
+			var ro *rollupOutput
+			if rollup {
+				ro = &rollupOutput{}
+				if client != nil {
+					ro.digests, ro.stats, err = BuildDigests(llmCtx, doc, agentMode, client, cacheDir, refresh)
+					if err != nil {
+						return err
+					}
+					if doc.WindowStart != doc.Day {
+						ro.rollup, ro.stats, err = BuildRollup(llmCtx, ro.digests, client, cacheDir, refresh, ro.stats)
+						if err != nil {
+							return err
+						}
+					}
+				}
+			}
 
 			if flags.Verbose {
 				total := 0
@@ -149,11 +177,19 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				); err != nil {
 					return err
 				}
+				if ro != nil {
+					if _, err := fmt.Fprintln(streams.Err, rollupStatsLine(len(ro.digests.Days), doc.WindowStart == doc.Day, ro.stats)); err != nil {
+						return err
+					}
+				}
 			}
 
 			// §4 — render the document.
 			if flags.JSON {
-				return writeJSON(streams, doc)
+				return writeJSON(streams, doc, ro)
+			}
+			if ro != nil {
+				return WriteRollupHuman(streams.Out, doc, ro.digests, ro.rollup, agentMode)
 			}
 			return writeHuman(streams, doc, agentMode)
 		},
@@ -167,6 +203,10 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		"how human output shows agent-driven sessions: line (one 🤖 line each), hide (left out, counted in a "+
 			"\"Hidden:\" line), or full (the 🤖 line plus its Open lines; human and mixed sessions "+
 			"never show Open lines); --json is unchanged")
+	cmd.Flags().BoolVar(&rollup, "rollup", false,
+		"render the roll-up page: day digests per project, a review table, and (for a window of several days) "+
+			"\"At a glance\" and \"Carry-over\" sections, through two more cached LLM passes; with --json, add "+
+			"rollup, digests and reviews")
 
 	surface.Annotate(cmd, surface.LLM)
 	return cmd
@@ -235,6 +275,13 @@ type projectJSON struct {
 	Breadcrumbs []breadcrumbJSON `json:"breadcrumbs"`
 }
 
+type documentJSON struct {
+	Day               string           `json:"day"`
+	WindowStart       string           `json:"window_start"`
+	Projects          []projectJSON    `json:"projects"`
+	GlobalBreadcrumbs []breadcrumbJSON `json:"global_breadcrumbs"`
+}
+
 func sessionRowPayload(r retroplumbing.SessionRow) sessionRowJSON {
 	return sessionRowJSON{
 		Session:     r.Item.Session,
@@ -274,7 +321,10 @@ func breadcrumbPayload(c journal.BreadcrumbEntry) breadcrumbJSON {
 	return breadcrumbJSON{At: c.At, Slug: c.Slug, Text: c.Text, Machine: c.Machine}
 }
 
-func writeJSON(streams *iostreams.Streams, doc Document) error {
+// writeJSON writes doc as one JSON value. ro, when not nil (--rollup),
+// adds the roll-up after the document's own fields (rollupPayload); the
+// document's fields do not change.
+func writeJSON(streams *iostreams.Streams, doc Document, ro *rollupOutput) error {
 	projects := make([]projectJSON, len(doc.Groups))
 	for i, g := range doc.Groups {
 		sessions := make([]sessionRowJSON, len(g.Sessions))
@@ -297,18 +347,19 @@ func writeJSON(streams *iostreams.Streams, doc Document) error {
 		global[i] = breadcrumbPayload(c)
 	}
 
-	payload := struct {
-		Day               string           `json:"day"`
-		WindowStart       string           `json:"window_start"`
-		Projects          []projectJSON    `json:"projects"`
-		GlobalBreadcrumbs []breadcrumbJSON `json:"global_breadcrumbs"`
-	}{
+	payload := documentJSON{
 		Day:               string(doc.Day),
 		WindowStart:       string(doc.WindowStart),
 		Projects:          projects,
 		GlobalBreadcrumbs: global,
 	}
-	b, err := json.Marshal(payload)
+	var b []byte
+	var err error
+	if ro != nil {
+		b, err = json.Marshal(rollupPayload(payload, ro))
+	} else {
+		b, err = json.Marshal(payload)
+	}
 	if err != nil {
 		return err
 	}
@@ -323,4 +374,98 @@ func writeJSON(streams *iostreams.Streams, doc Document) error {
 // flows/retro.md §4); mode is --agent-sessions.
 func writeHuman(streams *iostreams.Streams, doc Document, mode AgentSessions) error {
 	return retroplumbing.WriteHuman(streams.Out, doc.HumanDoc(mode))
+}
+
+// rollupOutput is what --rollup adds to a run: level 1's digests, level
+// 2's sections (zero for a single-day window), and their call counts.
+type rollupOutput struct {
+	digests Digests
+	rollup  Rollup
+	stats   RollupStats
+}
+
+// rollupStatsLine is --verbose's roll-up line: the day digests and how
+// they were served, then the window pass's hit or request ("skipped" for
+// a single-day window, which has no window pass).
+func rollupStatsLine(digests int, singleDay bool, s RollupStats) string {
+	line := fmt.Sprintf("retro: roll-up: %d day digest(s) (%d cache hit(s), %d request(s), %d skipped)",
+		digests, s.DigestHits, s.DigestRequests, s.DigestSkipped)
+	if singleDay {
+		return line + ", window pass skipped (single day)"
+	}
+	return line + fmt.Sprintf(", window pass %d cache hit(s), %d request(s)", s.RollupHits, s.RollupRequests)
+}
+
+// --- --rollup --json additions, after the document's own fields:
+// "rollup" ({glance, carry_over}: Markdown list-item texts, both [] for a
+// single-day window), "digests" (one object per (project, day) digest,
+// in document order: project (display slug, "" for no project),
+// group_key, day, items [{text, agent, sessions}], open) and "reviews"
+// (review rows by group_key: [{day, headline, agent, session}]). ---
+
+type rollupJSON struct {
+	Glance    []string `json:"glance"`
+	CarryOver []string `json:"carry_over"`
+}
+
+type digestItemJSON struct {
+	Text     string   `json:"text"`
+	Agent    bool     `json:"agent"`
+	Sessions []string `json:"sessions"`
+}
+
+type dayDigestJSON struct {
+	Project  string           `json:"project"`
+	GroupKey string           `json:"group_key"`
+	Day      string           `json:"day"`
+	Items    []digestItemJSON `json:"items"`
+	Open     []string         `json:"open"`
+}
+
+type reviewRowJSON struct {
+	Day      string `json:"day"`
+	Headline string `json:"headline"`
+	Agent    bool   `json:"agent"`
+	Session  string `json:"session"`
+}
+
+type rollupDocumentJSON struct {
+	documentJSON
+	Rollup  rollupJSON                 `json:"rollup"`
+	Digests []dayDigestJSON            `json:"digests"`
+	Reviews map[string][]reviewRowJSON `json:"reviews"`
+}
+
+func rollupPayload(doc documentJSON, ro *rollupOutput) rollupDocumentJSON {
+	orEmpty := func(s []string) []string {
+		if s == nil {
+			return []string{}
+		}
+		return s
+	}
+	digests := make([]dayDigestJSON, len(ro.digests.Days))
+	for i, d := range ro.digests.Days {
+		items := make([]digestItemJSON, len(d.Items))
+		for j, it := range d.Items {
+			items[j] = digestItemJSON{Text: it.Text, Agent: it.Agent, Sessions: orEmpty(it.Sessions)}
+		}
+		digests[i] = dayDigestJSON{
+			Project: displaySlug(d.Slug), GroupKey: d.GroupKey, Day: string(d.Day),
+			Items: items, Open: orEmpty(d.Open),
+		}
+	}
+	reviews := make(map[string][]reviewRowJSON, len(ro.digests.Reviews))
+	for key, rows := range ro.digests.Reviews {
+		out := make([]reviewRowJSON, len(rows))
+		for i, r := range rows {
+			out[i] = reviewRowJSON{Day: string(r.Day), Headline: r.Headline, Agent: r.Agent, Session: r.Session}
+		}
+		reviews[key] = out
+	}
+	return rollupDocumentJSON{
+		documentJSON: doc,
+		Rollup:       rollupJSON{Glance: orEmpty(ro.rollup.Glance), CarryOver: orEmpty(ro.rollup.CarryOver)},
+		Digests:      digests,
+		Reviews:      reviews,
+	}
 }

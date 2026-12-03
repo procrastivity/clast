@@ -59,9 +59,16 @@ type FoldedEntry struct {
 
 // FoldedGroup is one project's folded section (§3): the same Sessions/
 // Breadcrumbs plumbing retro already gathered, verbatim, and Entries
-// carrying each summary alongside its EntryRow.
+// carrying each summary alongside its EntryRow. Slug is the display
+// name, which can change with the window (an unregistered group's
+// basename widens to its full cwd on a collision). GroupKey is the
+// group's window-independent identity: the registered slug, the full
+// cwd of an unregistered group, or unprojectedSlug for the no-project
+// bucket. Keys that must survive a window change (the roll-up digests)
+// use GroupKey.
 type FoldedGroup struct {
 	Slug        string
+	GroupKey    string
 	Sessions    []retroplumbing.SessionRow
 	Entries     []FoldedEntry
 	Breadcrumbs []journal.BreadcrumbEntry
@@ -325,8 +332,13 @@ func Fold(result retroplumbing.Result, summaries map[string]string) Document {
 				entries[j].Card = ParseCard(summary)
 			}
 		}
+		key := g.Slug
+		if g.Cwd != "" {
+			key = g.Cwd
+		}
 		groups[i] = FoldedGroup{
 			Slug:        g.Slug,
+			GroupKey:    key,
 			Sessions:    g.Sessions,
 			Entries:     entries,
 			Breadcrumbs: g.Breadcrumbs,

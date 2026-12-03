@@ -6031,6 +6031,302 @@ func TestRetro_Cache_HitOnSecondRun_RefreshOnThird(t *testing.T) {
 	}
 }
 
+// --- `clast retro --rollup` (retro-rollup step-08) ---
+
+// rollupStub is an OpenAI-compatible /chat/completions stub that answers
+// by prompt: answer gets each request's system and user prompt and
+// returns the completion, or ok=false for a 500. It counts requests per
+// kind ("summary", "digest", "rollup", by the system prompt's opening).
+type rollupStub struct {
+	srv    *httptest.Server
+	mu     sync.Mutex
+	counts map[string]int
+}
+
+func newRollupStub(t *testing.T, answer func(kind, user string) (string, bool)) *rollupStub {
+	t.Helper()
+	s := &rollupStub{counts: map[string]int{}}
+	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []llmtest.Message `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) < 2 {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		system, user := req.Messages[0].Content, req.Messages[1].Content
+		kind := "digest"
+		switch {
+		case strings.HasPrefix(system, "You condense one curated"):
+			kind = "summary"
+		case strings.HasPrefix(system, "You write two sections of a work retrospective"):
+			kind = "rollup"
+		}
+		s.mu.Lock()
+		s.counts[kind]++
+		s.mu.Unlock()
+		content, ok := answer(kind, user)
+		if !ok {
+			http.Error(w, "unexpected request: "+kind, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"role": "assistant", "content": content}}},
+		})
+	}))
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+// count returns the number of requests of kind so far ("" for all).
+func (s *rollupStub) count(kind string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if kind != "" {
+		return s.counts[kind]
+	}
+	n := 0
+	for _, c := range s.counts {
+		n += c
+	}
+	return n
+}
+
+// rollupFixture seeds 2026-04-01..03 with one card per (project, day), so
+// level 1 makes no request: widget work on Apr 1 (with an Open line) and
+// an agent card on Apr 3, and a gadget review on Apr 2. It returns the
+// env and the stub; the stub answers each summary by its entry title and
+// the window pass with fixed sections.
+func rollupFixture(t *testing.T) ([]string, *rollupStub) {
+	t.Helper()
+	journalDir := t.TempDir()
+	xdg := t.TempDir()
+	cacheHome := t.TempDir()
+	for _, slug := range []string{"gadget", "widget"} {
+		if err := journal.WriteProject(journalDir, slug, journal.Project{ID: "p-" + slug, Slug: slug}); err != nil {
+			t.Fatalf("WriteProject: %v", err)
+		}
+	}
+	widget := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	gadget := journal.SessionProject{ID: "p-gadget", Slug: "gadget", Clone: "c2", Label: "dev", Path: "/gadget"}
+	writeBriefEntry(t, journalDir, "2026-04-01", journal.SessionKey{Harness: "claude", NativeID: "w1aaaaaa"},
+		time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC), widget, "cutoff fix")
+	writeBriefEntry(t, journalDir, "2026-04-02", journal.SessionKey{Harness: "claude", NativeID: "g2bbbbbb"},
+		time.Date(2026, 4, 2, 9, 0, 0, 0, time.UTC), gadget, "review five")
+	writeBriefEntry(t, journalDir, "2026-04-03", journal.SessionKey{Harness: "claude", NativeID: "w3cccccc"},
+		time.Date(2026, 4, 3, 9, 0, 0, 0, time.UTC), widget, "cache build")
+
+	cards := map[string]string{
+		"cutoff fix":  "Driver: human\nKind: work\n**#12:** fixed the cutoff bug.\nOpen: release #12",
+		"review five": "Driver: human\nKind: review\n**!5:** approved.",
+		"cache build": "Driver: agent\nKind: work\n**Retro cache:** built it.",
+	}
+	stub := newRollupStub(t, func(kind, user string) (string, bool) {
+		switch kind {
+		case "summary":
+			for title, card := range cards {
+				if strings.Contains(user, "Title: "+title+"\n") {
+					return card, true
+				}
+			}
+		case "rollup":
+			return "## At a glance\n- **widget:** #12 cutoff fix. Retro cache built.\n\n## Carry-over\n- **#12:** release it.\n", true
+		}
+		return "", false
+	})
+	writeLLMConfig(t, xdg, stub.srv.URL, "gpt-test")
+	return []string{
+		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + cacheHome,
+		"CLAST_LLM_API_KEY=sk-test-key",
+	}, stub
+}
+
+// TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached drives `clast retro
+// 2026-04-03 --days 3 --rollup --verbose` twice: run 1 makes the 3
+// summary requests and 1 window request (each day has one card, so no
+// digest request) and renders the roll-up page; run 2 makes 0 requests
+// and prints the same page.
+func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
+	env, stub := rollupFixture(t)
+
+	first := run(t, env, "retro", "2026-04-03", "--days", "3", "--rollup", "--verbose")
+	if first.exitCode != 0 {
+		t.Fatalf("run 1: exit=%d, want 0; stderr=%q", first.exitCode, first.stderr)
+	}
+	want := "# Retro: 2026-04-01 to 2026-04-03\n\n" +
+		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
+		"## At a glance\n\n" +
+		"- **widget:** #12 cutoff fix. Retro cache built.\n\n" +
+		"---\n\n" +
+		"## gadget\n\n" +
+		"**Reviews**\n\n" +
+		"| Day | Review |\n" +
+		"|---|---|\n" +
+		"| Thu Apr 2 | **!5:** approved. |\n\n" +
+		"## widget\n\n" +
+		"**Wed Apr 1**\n\n" +
+		"- **#12:** fixed the cutoff bug. <!-- claude-w1aaaaaa -->\n\n" +
+		"**Fri Apr 3**\n\n" +
+		"- 🤖 **Retro cache:** built it. <!-- claude-w3cccccc -->\n\n" +
+		"---\n\n" +
+		"## Carry-over\n\n" +
+		"- **#12:** release it.\n"
+	if first.stdout != want {
+		t.Errorf("run 1 stdout =\n%s\nwant\n%s", first.stdout, want)
+	}
+	if got := [3]int{stub.count("summary"), stub.count("digest"), stub.count("rollup")}; got != [3]int{3, 0, 1} {
+		t.Errorf("run 1 requests (summary, digest, rollup) = %v, want [3 0 1]", got)
+	}
+	if want := "retro: roll-up: 2 day digest(s) (0 cache hit(s), 0 request(s), 2 skipped), window pass 0 cache hit(s), 1 request(s)\n"; !strings.Contains(first.stderr, want) {
+		t.Errorf("run 1 stderr = %q, want the roll-up line %q", first.stderr, want)
+	}
+
+	second := run(t, env, "retro", "2026-04-03", "--days", "3", "--rollup", "--verbose")
+	if second.exitCode != 0 {
+		t.Fatalf("run 2: exit=%d, want 0; stderr=%q", second.exitCode, second.stderr)
+	}
+	if n := stub.count(""); n != 4 {
+		t.Errorf("requests after run 2 = %d, want still 4 (run 2 makes none)", n)
+	}
+	if second.stdout != first.stdout {
+		t.Errorf("run 2 stdout =\n%s\nwant run 1's\n%s", second.stdout, first.stdout)
+	}
+	if want := "window pass 1 cache hit(s), 0 request(s)\n"; !strings.Contains(second.stderr, want) {
+		t.Errorf("run 2 stderr = %q, want %q", second.stderr, want)
+	}
+}
+
+// TestRetro_Rollup_SingleDay_SkipsWindowPass drives `clast retro
+// 2026-04-01 --rollup`: the day's digest renders with no day label, no
+// At a glance and no Carry-over, and no window request is made.
+func TestRetro_Rollup_SingleDay_SkipsWindowPass(t *testing.T) {
+	env, stub := rollupFixture(t)
+
+	r := run(t, env, "retro", "2026-04-01", "--rollup", "--verbose")
+	if r.exitCode != 0 {
+		t.Fatalf("exit=%d, want 0; stderr=%q", r.exitCode, r.stderr)
+	}
+	want := "# Retro: 2026-04-01\n\n" +
+		"## widget\n\n" +
+		"- **#12:** fixed the cutoff bug. <!-- claude-w1aaaaaa -->\n"
+	if r.stdout != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
+	}
+	if n := stub.count("rollup"); n != 0 {
+		t.Errorf("window requests = %d, want 0 for a single-day window", n)
+	}
+	if want := "window pass skipped (single day)\n"; !strings.Contains(r.stderr, want) {
+		t.Errorf("stderr = %q, want %q", r.stderr, want)
+	}
+}
+
+// TestRetro_Rollup_JSON_AddsRollupDigestsReviews confirms --rollup --json
+// keeps the document's fields and adds rollup, digests and reviews, and
+// that --json without --rollup has none of them.
+func TestRetro_Rollup_JSON_AddsRollupDigestsReviews(t *testing.T) {
+	env, _ := rollupFixture(t)
+
+	plain := run(t, env, "retro", "2026-04-03", "--days", "3", "--json")
+	r := run(t, env, "retro", "2026-04-03", "--days", "3", "--rollup", "--json")
+	if plain.exitCode != 0 || r.exitCode != 0 {
+		t.Fatalf("exit=%d/%d, want 0; stderr=%q / %q", plain.exitCode, r.exitCode, plain.stderr, r.stderr)
+	}
+	var base map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(plain.stdout), &base); err != nil {
+		t.Fatalf("plain --json: %v", err)
+	}
+	for _, k := range []string{"rollup", "digests", "reviews"} {
+		if _, ok := base[k]; ok {
+			t.Errorf("--json without --rollup has %q", k)
+		}
+	}
+
+	var payload struct {
+		Day      string            `json:"day"`
+		Projects []json.RawMessage `json:"projects"`
+		Rollup   struct {
+			Glance    []string `json:"glance"`
+			CarryOver []string `json:"carry_over"`
+		} `json:"rollup"`
+		Digests []struct {
+			Project  string `json:"project"`
+			GroupKey string `json:"group_key"`
+			Day      string `json:"day"`
+			Items    []struct {
+				Text     string   `json:"text"`
+				Agent    bool     `json:"agent"`
+				Sessions []string `json:"sessions"`
+			} `json:"items"`
+			Open []string `json:"open"`
+		} `json:"digests"`
+		Reviews map[string][]struct {
+			Day      string `json:"day"`
+			Headline string `json:"headline"`
+			Agent    bool   `json:"agent"`
+			Session  string `json:"session"`
+		} `json:"reviews"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &payload); err != nil {
+		t.Fatalf("--rollup --json: %v; stdout=%q", err, r.stdout)
+	}
+	if payload.Day != "2026-04-03" || len(payload.Projects) != 2 {
+		t.Errorf("day/projects = %q/%d, want the document's own fields kept", payload.Day, len(payload.Projects))
+	}
+	if !reflect.DeepEqual(payload.Rollup.Glance, []string{"**widget:** #12 cutoff fix. Retro cache built."}) ||
+		!reflect.DeepEqual(payload.Rollup.CarryOver, []string{"**#12:** release it."}) {
+		t.Errorf("rollup = %+v, want the window pass's sections", payload.Rollup)
+	}
+	if len(payload.Digests) != 2 {
+		t.Fatalf("digests = %+v, want 2 (widget Apr 1 and Apr 3)", payload.Digests)
+	}
+	if d := payload.Digests[0]; d.Project != "widget" || d.GroupKey != "widget" || d.Day != "2026-04-01" ||
+		len(d.Items) != 1 || d.Items[0].Text != "**#12:** fixed the cutoff bug." || d.Items[0].Agent ||
+		!reflect.DeepEqual(d.Items[0].Sessions, []string{"claude-w1aaaaaa"}) || !reflect.DeepEqual(d.Open, []string{"release #12"}) {
+		t.Errorf("digests[0] = %+v", d)
+	}
+	if d := payload.Digests[1]; d.Day != "2026-04-03" || len(d.Items) != 1 || !d.Items[0].Agent {
+		t.Errorf("digests[1] = %+v, want the agent item on 2026-04-03", d)
+	}
+	if rows := payload.Reviews["gadget"]; len(rows) != 1 || rows[0].Day != "2026-04-02" || rows[0].Headline != "**!5:** approved." || rows[0].Session != "claude-g2bbbbbb" {
+		t.Errorf("reviews = %+v, want gadget's one review", payload.Reviews)
+	}
+}
+
+// TestRetro_Rollup_FlagHelpAndValidation confirms --rollup is in the
+// help and a non-bool value is a usage error (exit 2).
+func TestRetro_Rollup_FlagHelpAndValidation(t *testing.T) {
+	env := []string{"CLAST_JOURNAL_DIR=" + t.TempDir()}
+	help := run(t, env, "retro", "--help")
+	if help.exitCode != 0 || !strings.Contains(help.stdout, "--rollup") {
+		t.Errorf("retro --help: exit=%d, stdout=%q, want --rollup listed", help.exitCode, help.stdout)
+	}
+	bad := run(t, env, "retro", "2026-04-01", "--rollup=sometimes")
+	if bad.exitCode != 2 || !strings.Contains(bad.stderr, "rollup") || bad.stdout != "" {
+		t.Errorf("--rollup=sometimes: exit=%d stdout=%q stderr=%q, want a usage error naming the flag", bad.exitCode, bad.stdout, bad.stderr)
+	}
+}
+
+// TestRetro_Rollup_EmptyWindow_NoRequests confirms --rollup over a
+// window with no entry-bearing session needs no llm client and makes no
+// request.
+func TestRetro_Rollup_EmptyWindow_NoRequests(t *testing.T) {
+	stub := newRollupStub(t, func(string, string) (string, bool) { return "", false })
+	xdg := t.TempDir()
+	writeLLMConfig(t, xdg, stub.srv.URL, "gpt-test")
+	env := []string{"CLAST_JOURNAL_DIR=" + t.TempDir(), "XDG_CONFIG_HOME=" + xdg, "CLAST_LLM_API_KEY="}
+	r := run(t, env, "retro", "2026-04-03", "--days", "3", "--rollup")
+	if r.exitCode != 0 {
+		t.Fatalf("exit=%d, want 0; stderr=%q", r.exitCode, r.stderr)
+	}
+	if want := "# Retro: 2026-04-01 to 2026-04-03\n\nNothing happened in this window.\n"; r.stdout != want {
+		t.Errorf("stdout = %q, want %q", r.stdout, want)
+	}
+	if n := stub.count(""); n != 0 {
+		t.Errorf("requests = %d, want 0", n)
+	}
+}
+
 // --- porcelain: `clast wake [--auto]` (SURFACE V9, llm-verbs/step-06) ---
 
 // wakeSessionWithTranscript seeds a captured session, with a transcript

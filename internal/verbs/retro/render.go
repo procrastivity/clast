@@ -117,24 +117,24 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 			}
 		} else {
 			for _, day := range byDay(rows) {
-				blocks = append(blocks, "**"+dayLabel(day[0].Day)+"**", sessionList(day, g))
+				blocks = append(blocks, "**"+DayLabel(day[0].Day)+"**", sessionList(day, g))
 			}
 		}
 
 		if len(g.Breadcrumbs) > 0 {
-			blocks = append(blocks, "**Breadcrumbs**", breadcrumbList(g.Breadcrumbs, singleDay))
+			blocks = append(blocks, "**Breadcrumbs**", BreadcrumbList(g.Breadcrumbs, singleDay))
 		}
 	}
 
 	if len(d.GlobalBreadcrumbs) > 0 {
 		listed = true
-		blocks = append(blocks, "## Global breadcrumbs", breadcrumbList(d.GlobalBreadcrumbs, singleDay))
+		blocks = append(blocks, "## Global breadcrumbs", BreadcrumbList(d.GlobalBreadcrumbs, singleDay))
 	}
 
 	if !listed {
 		blocks = append(blocks, "Nothing happened in this window.")
 	}
-	if footer := noiseFooter(TallyNoise(all)); footer != "" {
+	if footer := NoiseFooter(TallyNoise(all)); footer != "" {
 		blocks = append(blocks, footer)
 	}
 	for _, n := range d.Notices {
@@ -165,9 +165,9 @@ func byDay(rows []SessionRow) [][]SessionRow {
 	return days
 }
 
-// dayLabel renders a day bucket as "Mon Jan 2" — a weekday reads better
+// DayLabel renders a day bucket as "Mon Jan 2" — a weekday reads better
 // than an ISO date in a retro. An unparseable day renders as-is.
-func dayLabel(d journal.Day) string {
+func DayLabel(d journal.Day) string {
 	t, err := time.Parse("2006-01-02", string(d))
 	if err != nil {
 		return string(d)
@@ -248,9 +248,9 @@ func indentNote(note string) string {
 	return strings.Join(out, "\n")
 }
 
-// breadcrumbList renders breadcrumbs as one list: local time, prefixed
+// BreadcrumbList renders breadcrumbs as one list: local time, prefixed
 // with the day label when the window spans several days.
-func breadcrumbList(crumbs []journal.BreadcrumbEntry, singleDay bool) string {
+func BreadcrumbList(crumbs []journal.BreadcrumbEntry, singleDay bool) string {
 	layout := "Mon Jan 2 15:04"
 	if singleDay {
 		layout = "15:04"
@@ -262,9 +262,9 @@ func breadcrumbList(crumbs []journal.BreadcrumbEntry, singleDay bool) string {
 	return strings.Join(lines, "\n")
 }
 
-// noiseFooter is the "Not listed: …" line for t, or "" when there is no
+// NoiseFooter is the "Not listed: …" line for t, or "" when there is no
 // noise.
-func noiseFooter(t NoiseTally) string {
+func NoiseFooter(t NoiseTally) string {
 	if t.Total == 0 {
 		return ""
 	}
