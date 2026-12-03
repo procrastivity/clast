@@ -66,6 +66,18 @@ const outputSchema = `{
 						"required": ["user", "assistant"]
 					},
 					"substantive": {"type": "boolean"},
+					"refs": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"ref": {"type": "string"},
+								"kind": {"type": "string", "enum": ["mr", "pr", "issue", "work_item"]},
+								"url": {"type": "string"}
+							},
+							"required": ["ref", "kind", "url"]
+						}
+					},
 					"transcript": {
 						"type": "object",
 						"properties": {

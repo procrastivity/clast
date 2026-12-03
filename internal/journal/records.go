@@ -100,8 +100,15 @@ type Session struct {
 	// at an interrupt is noise. Additive (omitempty): absent means it did
 	// not end interrupted, or a document whose FactsVersion predates the
 	// fact.
-	EndedInterrupted bool                  `json:"ended_interrupted,omitempty"`
-	Transcript       TranscriptFingerprint `json:"transcript"`
+	EndedInterrupted bool `json:"ended_interrupted,omitempty"`
+	// Refs are the forge links (GitLab MRs, issues and work items,
+	// GitHub PRs and issues) found in the session's committed transcript
+	// copies, main and subagent, deduped by URL in first-seen order.
+	// Retro links the matching short refs (!N, #N) in its rendered text;
+	// refs never enter an LLM prompt. Additive (omitempty): absent means
+	// no link found, or a document whose FactsVersion predates the fact.
+	Refs       []Ref                 `json:"refs,omitempty"`
+	Transcript TranscriptFingerprint `json:"transcript"`
 	// FactsVersion is the revision of the source fact rules this
 	// document reflects (source.FactsVersion). Absent (0) marks a
 	// document captured before facts were versioned; capture backfills
@@ -296,4 +303,24 @@ type Breadcrumb struct {
 	At   time.Time `json:"at"`
 	Slug *string   `json:"slug"`
 	Text string    `json:"text"`
+}
+
+// Ref kinds: what a forge link names. RefMR is a GitLab merge request,
+// RefPR a GitHub pull request; RefIssue is an issue on either forge, and
+// RefWorkItem a GitLab work item.
+const (
+	RefMR       = "mr"
+	RefPR       = "pr"
+	RefIssue    = "issue"
+	RefWorkItem = "work_item"
+)
+
+// Ref is one forge link found in a session's transcript (Session.Refs).
+// Ref is the short form the text uses for it: "!N" for an MR, "#N" for
+// a PR, issue or work item. Kind is one of the Ref* constants. URL is
+// the canonical link (no trailing /diffs, #note_…, query and the like).
+type Ref struct {
+	Ref  string `json:"ref"`
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
 }

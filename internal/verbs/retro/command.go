@@ -61,6 +61,18 @@ const sessionSchema = `"schema_version": {"type": "integer"},
 		"required": ["user", "assistant"]
 	},
 	"substantive": {"type": "boolean"},
+	"refs": {
+		"type": "array",
+		"items": {
+			"type": "object",
+			"properties": {
+				"ref": {"type": "string"},
+				"kind": {"type": "string", "enum": ["mr", "pr", "issue", "work_item"]},
+				"url": {"type": "string"}
+			},
+			"required": ["ref", "kind", "url"]
+		}
+	},
 	"transcript": {
 		"type": "object",
 		"properties": {
@@ -170,7 +182,10 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"window is exactly the one day. --days N is the same window counted in days: N days " +
 			"ending at <day> (--days 15 is --since -14d; --days 1 is exactly <day>; N >= 1; not " +
 			"with --since). Each session row carries derived facts: duration_s, subagents, and " +
-			"noise/noise_reason (dismissed, not substantive, or interrupted — no real work). Unlike sessions'/wake's/brief's own --since, \"all\" is not " +
+			"noise/noise_reason (dismissed, not substantive, or interrupted — no real work). Session " +
+			"and entry rows also carry session.json's refs when capture found any: the forge links " +
+			"(GitLab MRs, issues and work items; GitHub PRs and issues) in the session's transcripts, " +
+			"each {ref, kind, url}. Unlike sessions'/wake's/brief's own --since, \"all\" is not " +
 			"accepted here: retro's window is anchored to a fixed day, never to \"now\", and " +
 			"breadcrumbs have no unbounded reader to widen against (finding). A project named only by " +
 			"a breadcrumb in the window (no session) still gets its own group; a slug-null breadcrumb " +

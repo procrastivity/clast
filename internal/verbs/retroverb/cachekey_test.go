@@ -2,6 +2,8 @@ package retroverb_test
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -119,5 +121,101 @@ func TestSummarize_PromptCarriesSessionHints(t *testing.T) {
 		if !strings.Contains(user, want) {
 			t.Errorf("rendered user prompt lacks %q:\n%s", want, user)
 		}
+	}
+}
+
+// TestPrompts_IgnoreSessionRefs guards the rule that forge refs never
+// reach the LLM: with journal.Session.Refs set, the retro-summary and
+// retro-day-digest requests are byte-identical to those without refs,
+// and their cache entries are hits. Refs are linked only at render.
+func TestPrompts_IgnoreSessionRefs(t *testing.T) {
+	refs := []journal.Ref{
+		{Ref: "!2960", Kind: journal.RefMR, URL: "https://gitlab.example.com/group/widget/-/merge_requests/2960"},
+		{Ref: "#12", Kind: journal.RefIssue, URL: "https://gitlab.example.com/group/widget/-/issues/12"},
+	}
+	withRefs := func(r retroplumbing.Result) retroplumbing.Result {
+		for gi := range r.Groups {
+			g := &r.Groups[gi]
+			sessions := append([]retroplumbing.SessionRow(nil), g.Sessions...)
+			entries := append([]retroplumbing.EntryRow(nil), g.Entries...)
+			for i := range sessions {
+				sessions[i].Item.Session.Refs = refs
+			}
+			for i := range entries {
+				entries[i].Item.Session.Refs = refs
+			}
+			g.Sessions, g.Entries = sessions, entries
+		}
+		return r
+	}
+
+	t.Run("summary", func(t *testing.T) {
+		stub := llmtest.New(t, "Driver: human\nKind: work\n**MR !2960:** shipped.")
+		t.Setenv("CLAST_LLM_API_KEY", "sk-test-key")
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		client, err := llm.NewClient(cfgWith(stub.URL(), "gpt-test"))
+		if err != nil {
+			t.Fatalf("llm.NewClient: %v", err)
+		}
+		plain := oneEntryResult("2026-09-11", "body naming MR !2960 and #12")
+		linked := withRefs(oneEntryResult("2026-09-11", "body naming MR !2960 and #12"))
+
+		if _, _, err := retroverb.Summarize(context.Background(), plain, client, t.TempDir(), false); err != nil {
+			t.Fatalf("Summarize (no refs): %v", err)
+		}
+		cacheDir := t.TempDir()
+		if _, _, err := retroverb.Summarize(context.Background(), linked, client, cacheDir, false); err != nil {
+			t.Fatalf("Summarize (refs): %v", err)
+		}
+		reqs := stub.Requests()
+		if len(reqs) != 2 {
+			t.Fatalf("requests = %d, want 2", len(reqs))
+		}
+		assertSameMessages(t, reqs[0].Messages, reqs[1].Messages)
+
+		_, stats, err := retroverb.Summarize(context.Background(), plain, client, cacheDir, false)
+		if err != nil {
+			t.Fatalf("Summarize (no refs, warm): %v", err)
+		}
+		if stats.CacheHits != 1 || stats.Requests != 0 {
+			t.Errorf("no-refs run over the refs run's cache: stats = %+v, want 1 hit", stats)
+		}
+	})
+
+	t.Run("day digest", func(t *testing.T) {
+		stub, client := digestClient(t, fourAnswer)
+		plain := digestDoc(digestGroup{slug: "widget", sessions: fourCards(day1)})
+		linked := digestDoc(digestGroup{slug: "widget", sessions: fourCards(day1)})
+		for i := range linked.Groups[0].Sessions {
+			linked.Groups[0].Sessions[i].Item.Session.Refs = refs
+		}
+		for i := range linked.Groups[0].Entries {
+			linked.Groups[0].Entries[i].Item.Session.Refs = refs
+		}
+
+		build(t, plain, retroverb.AgentSessionsLine, client, t.TempDir(), false)
+		cacheDir := t.TempDir()
+		build(t, linked, retroverb.AgentSessionsLine, client, cacheDir, false)
+		reqs := stub.Requests()
+		if len(reqs) != 2 {
+			t.Fatalf("requests = %d, want 2", len(reqs))
+		}
+		assertSameMessages(t, reqs[0].Messages, reqs[1].Messages)
+
+		if _, stats := build(t, plain, retroverb.AgentSessionsLine, client, cacheDir, false); stats.DigestHits != 1 || stats.DigestRequests != 0 {
+			t.Errorf("no-refs run over the refs run's cache: stats = %+v, want 1 hit", stats)
+		}
+	})
+}
+
+// assertSameMessages fails unless two requests' messages are identical
+// and neither carries a URL.
+func assertSameMessages[M any](t *testing.T, a, b []M) {
+	t.Helper()
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("request with refs differs from the one without:\n%+v\nvs\n%+v", b, a)
+	}
+	if s := fmt.Sprintf("%+v", b); strings.Contains(s, "https://") {
+		t.Errorf("request carries a URL:\n%s", s)
 	}
 }

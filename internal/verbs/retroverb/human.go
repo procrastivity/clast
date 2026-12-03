@@ -92,6 +92,10 @@ func (d Document) NoiseTally() retroplumbing.NoiseTally {
 //   - a judged-noise card (Kind noise): left out, counted in the noise
 //     footer as "judged noise".
 //
+// Each shown bullet and nested text links the forge refs its session's
+// transcript proved (LinkRefs; retroplumbing.RefLinker), with the
+// definitions at the end of the project's section.
+//
 // The legend line explaining 🤖 is set only when a 🤖 bullet is shown.
 // A group or day left with no session shows no heading (WriteHuman).
 func (d Document) HumanDoc(mode AgentSessions) retroplumbing.HumanDoc {
@@ -143,7 +147,7 @@ func (d Document) HumanDoc(mode AgentSessions) retroplumbing.HumanDoc {
 		groups[i] = retroplumbing.HumanGroup{Slug: g.Slug, Sessions: rows, Notes: notes, Titles: titles, Breadcrumbs: g.Breadcrumbs}
 	}
 
-	doc := retroplumbing.HumanDoc{Day: d.Day, WindowStart: d.WindowStart, Groups: groups, GlobalBreadcrumbs: d.GlobalBreadcrumbs}
+	doc := retroplumbing.HumanDoc{Day: d.Day, WindowStart: d.WindowStart, Groups: groups, GlobalBreadcrumbs: d.GlobalBreadcrumbs, LinkRefs: true}
 	if marked {
 		doc.Legend = agentLegend
 	}
