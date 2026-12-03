@@ -280,6 +280,22 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 		return nil, diags, err
 	}
 
+	// Refs are read from the copies just committed — the main
+	// transcript and every subagent sidecar now in the session
+	// directory — never from the live source, so a backfill of the same
+	// session later reads the very same bytes. A failed read is a
+	// diagnostic and stamps the version before refs, so the next sweep's
+	// facts backfill retries it.
+	factsVersion := source.FactsVersion
+	refs, err := sessionRefs(ctx, deps.Root, shard, key, facts.Transcript.Artifact)
+	if err != nil {
+		if isCancellation(err) {
+			return nil, diags, err
+		}
+		diags = append(diags, source.Diagnostic{Path: journal.SessionDir(deps.Root, shard, key), Err: err})
+		refs, factsVersion = nil, refsFactsVersion-1
+	}
+
 	session := journal.Session{
 		Machine:          machine,
 		Cwd:              dir,
@@ -293,8 +309,9 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 		Substantive:      facts.Substantive,
 		Incomplete:       facts.Incomplete,
 		EndedInterrupted: facts.EndedInterrupted,
+		Refs:             refs,
 		Transcript:       facts.Transcript,
-		FactsVersion:     source.FactsVersion,
+		FactsVersion:     factsVersion,
 	}
 	if dir != "" {
 		// Correlation gave a directory; the registry may still not know
@@ -417,17 +434,26 @@ func backfillProject(ctx context.Context, deps Deps, src source.Source, d source
 }
 
 // backfillFacts brings an unchanged session recorded below
-// source.FactsVersion up to it, updating session in place. A source
-// implementing the OPTIONAL source.Rescan seam re-derives the facts
-// from the committed transcript copy (the very bytes the recorded
-// fingerprint names; the unchanged verdict already matched them to the
-// live source), and only the facts added since version 0 are taken —
-// today, EndedInterrupted. A source without the seam reports none of those
-// facts, so the zero value already is the answer and only the version
-// is stamped. A copy that cannot be read is a diagnostic: the version
-// stays, and the next sweep retries.
+// source.FactsVersion up to it, updating session in place. Only the
+// facts added since the session's own facts_version are computed —
+// each one gated on the version that added it — so a document at
+// version 1 keeps its recorded EndedInterrupted and only gains Refs:
+//
+//   - EndedInterrupted (version 1): a source implementing the OPTIONAL
+//     source.Rescan seam re-derives it from the committed transcript
+//     copy (the very bytes the recorded fingerprint names; the
+//     unchanged verdict already matched them to the live source). A
+//     source without the seam reports no such fact, so the zero value
+//     already is the answer.
+//   - Refs (version 2): the verb scans the committed copies itself,
+//     main and subagent (sessionRefs), for every source alike.
+//
+// A copy that cannot be read is a diagnostic and nothing is applied:
+// the version stays, and the next sweep retries.
 func backfillFacts(ctx context.Context, deps Deps, src source.Source, shard string, key journal.SessionKey, session *journal.Session) (bool, []source.Diagnostic, error) {
-	if rs, ok := src.(source.Rescan); ok {
+	from := session.FactsVersion
+	updated := *session
+	if rs, ok := src.(source.Rescan); ok && from < interruptFactsVersion {
 		path, err := journal.TranscriptPath(deps.Root, shard, key, session.Transcript.Artifact)
 		if err != nil {
 			return false, []source.Diagnostic{{Path: journal.SessionDir(deps.Root, shard, key), Err: err}}, nil
@@ -439,9 +465,20 @@ func backfillFacts(ctx context.Context, deps Deps, src source.Source, shard stri
 			}
 			return false, []source.Diagnostic{{Path: path, Err: err}}, nil
 		}
-		session.EndedInterrupted = facts.EndedInterrupted
+		updated.EndedInterrupted = facts.EndedInterrupted
 	}
-	session.FactsVersion = source.FactsVersion
+	if from < refsFactsVersion {
+		refs, err := sessionRefs(ctx, deps.Root, shard, key, session.Transcript.Artifact)
+		if err != nil {
+			if isCancellation(err) {
+				return false, nil, err
+			}
+			return false, []source.Diagnostic{{Path: journal.SessionDir(deps.Root, shard, key), Err: err}}, nil
+		}
+		updated.Refs = refs
+	}
+	updated.FactsVersion = source.FactsVersion
+	*session = updated
 	return true, nil, nil
 }
 

@@ -31,6 +31,12 @@ is noise when it is dismissed, not substantive, or has at most one user
 prompt and was either interrupted or shorter than 15 seconds — the
 payload has already applied that rule.
 
+A row may also carry `refs`: the forge links found in that session's
+transcript, each with a short `ref` (`!N` for a GitLab MR, `#N` for a
+GitHub PR or an issue or work item on either forge), a `kind` (`mr`,
+`pr`, `issue` or `work_item`) and its `url`. Refs are only for linking
+the rendered text (§4); never put them in a summary prompt.
+
 ## §2 — Summarize each entry
 
 For every session with an entry body — every row in a group's `entries`
@@ -108,6 +114,29 @@ Render the document in this shape, as this flow's output:
   with no real work (<count> <reason>, …)`, reasons in the order
   dismissed, not substantive, interrupted, judged noise.
 - One blank line between blocks, never more.
+
+Link the references in the rendered text from the sessions' `refs` (§1),
+after the summaries exist:
+
+- In a bullet, find `MR !N`, `PR #N`, `!N` and `#N`, bold or not. `!N`
+  and `MR !N` match only a ref of kind `mr`, and `PR #N` only kind `pr`.
+  A bare `#N` matches kind `pr`, `issue` or `work_item`. `MR #N` and
+  `PR !N` match nothing.
+- Use that bullet's session's refs. Link a token only when exactly one
+  ref (one URL) matches it. Otherwise leave it plain: a wrong link is
+  worse than no link.
+- Never link inside a code span, an existing link, an HTML comment or a
+  URL, or a token joined to a word (`abc#12`, `#12a`).
+- Write reference-style links: `[MR !2960]` in the text, and the
+  definitions (`[MR !2960]: <url>`) as one block at the end of the
+  project section that first used them. Define a label once. When the
+  same label needs a second URL, qualify it with the repository name:
+  `[#22][widget #22]` and `[widget #22]: <url>`.
+- When the link would start a line and be followed by `:`, or is
+  followed by `(` or `[`, write the collapsed form `[#12][]`.
+
+*Non-normative (verb form):* plain `clast plumbing retro` human output
+does not link; `clast retro` does.
 
 The user can ask for agent-run sessions another way (the verb form's
 `--agent-sessions line|hide|full`; default `line`, the one 🤖 line
@@ -189,6 +218,11 @@ this level.
   (multi-day only, and only when it has bullets).
 - The noise footer and the `Hidden:` line as in §4. Count noise in Go or
   by hand; the model never counts.
+- Link references as in §4. A digest item uses the refs of all its
+  sessions, and a review row uses its session's refs. At a glance and
+  Carry-over use the refs of every session in the window. Put At a
+  glance's definitions before its `---` line, and Carry-over's after its
+  list.
 
 *Non-normative (verb form):* each day digest is cached under
 `$XDG_CACHE_HOME/clast/retro/digest/`, keyed by that day's rendered

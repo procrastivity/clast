@@ -67,7 +67,9 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"(noise sessions with noise: true, each entry's card fields) whatever --agent-sessions says. " +
 			"--rollup (opt-in) renders the roll-up page instead: each project's work merged into day " +
 			"digests, its reviews in a table, and for a window of several days an \"At a glance\" " +
-			"section and a \"Carry-over\" section; with --json it adds rollup, digests and reviews.",
+			"section and a \"Carry-over\" section; with --json it adds rollup, digests and reviews. " +
+			"MR, PR and issue references (!N, #N) become Markdown links when the session's transcript " +
+			"holds exactly one matching forge URL (session.json refs); any other reference stays plain text.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())

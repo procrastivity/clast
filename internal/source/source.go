@@ -109,8 +109,11 @@ type Facts struct {
 // session recorded below this version has its new facts recomputed
 // (see Rescan) and its session.json rewritten in place, once.
 //
-// History: 0 (absent) — the original facts; 1 — adds EndedInterrupted.
-const FactsVersion = 1
+// History: 0 (absent) — the original facts; 1 — adds EndedInterrupted;
+// 2 — adds Refs, computed by the capture verb from the committed copies
+// (main transcript and subagents) rather than by a source, so Facts
+// carries no field for it and Rescan never reports it.
+const FactsVersion = 2
 
 // Diagnostic is one unreadable or skipped thing a source met while
 // working: an unparseable session, a stat that failed, a line too

@@ -5278,6 +5278,75 @@ func TestPlumbingRetro_PerProjectGrouping_SessionsEntriesBreadcrumbs(t *testing.
 	}
 }
 
+// TestPlumbingRetro_JSON_CarriesRefs confirms session.json's refs reach
+// both the session and the entry rows of `plumbing retro --json`
+// verbatim, and that a session without refs carries no refs key.
+func TestPlumbingRetro_JSON_CarriesRefs(t *testing.T) {
+	journalDir := t.TempDir()
+	env := []string{"CLAST_JOURNAL_DIR=" + journalDir}
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	day := "2026-03-10"
+	proj := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	linked := journal.SessionKey{Harness: "claude", NativeID: "widget-01"}
+	plain := journal.SessionKey{Harness: "claude", NativeID: "widget-02"}
+	writeBriefEntry(t, journalDir, day, linked, time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC), proj, "linked entry")
+	writeBriefEntry(t, journalDir, day, plain, time.Date(2026, 3, 10, 11, 0, 0, 0, time.UTC), proj, "plain entry")
+	refs := []journal.Ref{
+		{Ref: "!42", Kind: journal.RefMR, URL: "https://gitlab.corp.internal/team/app/-/merge_requests/42"},
+		{Ref: "#17", Kind: journal.RefPR, URL: "https://github.com/acme/widget/pull/17"},
+	}
+	s, _, err := journal.ReadSession(journalDir, day, linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Refs = refs
+	if err := journal.WriteSession(journalDir, day, linked, s); err != nil {
+		t.Fatal(err)
+	}
+
+	r := run(t, env, "plumbing", "retro", day, "--json")
+	if r.exitCode != 0 {
+		t.Fatalf("plumbing retro --json: exit=%d, want 0; stderr=%q", r.exitCode, r.stderr)
+	}
+	type row struct {
+		SessionID string         `json:"session_id"`
+		Refs      *[]journal.Ref `json:"refs"`
+	}
+	var payload struct {
+		Projects []struct {
+			Sessions []row `json:"sessions"`
+			Entries  []row `json:"entries"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &payload); err != nil {
+		t.Fatalf("stdout is not one JSON value: %v; stdout=%q", err, r.stdout)
+	}
+	if len(payload.Projects) != 1 {
+		t.Fatalf("projects = %+v, want one", payload.Projects)
+	}
+	for kind, rows := range map[string][]row{"sessions": payload.Projects[0].Sessions, "entries": payload.Projects[0].Entries} {
+		if len(rows) != 2 {
+			t.Fatalf("%s = %+v, want two rows", kind, rows)
+		}
+		for _, rw := range rows {
+			switch rw.SessionID {
+			case linked.NativeID:
+				if rw.Refs == nil || !reflect.DeepEqual(*rw.Refs, refs) {
+					t.Errorf("%s row %s refs = %v, want %v", kind, rw.SessionID, rw.Refs, refs)
+				}
+			case plain.NativeID:
+				if rw.Refs != nil {
+					t.Errorf("%s row %s refs = %v, want no refs key", kind, rw.SessionID, *rw.Refs)
+				}
+			default:
+				t.Errorf("%s: unexpected row %s", kind, rw.SessionID)
+			}
+		}
+	}
+}
+
 // TestPlumbingRetro_EmptyDay_ReportsReadably confirms an empty window
 // reads as a document, not a bare empty structure with nothing else.
 func TestPlumbingRetro_EmptyDay_ReportsReadably(t *testing.T) {

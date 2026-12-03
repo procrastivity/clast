@@ -27,6 +27,11 @@ type HumanDoc struct {
 	// Notices are lines after the noise footer, one block each — what
 	// the caller left out on purpose, beyond noise.
 	Notices []string
+	// LinkRefs links the forge refs each session's bullet and note name
+	// (RefLinker, with the session's journal.Session.Refs), with the
+	// definitions at the end of the project's section. Plumbing retro
+	// leaves it off: its notes are whole entry bodies.
+	LinkRefs bool
 }
 
 // HumanGroup is one project's part of a HumanDoc. Notes maps a session's
@@ -70,7 +75,11 @@ const UnprojectedHeading = "(no project)"
 //     session id in an HTML comment, and the session's note, trimmed,
 //     nested under it. A Titles text of several lines puts its first
 //     line on the bullet and nests the rest before the note;
-//   - the project's breadcrumbs, after its days, under "**Breadcrumbs**".
+//   - the project's breadcrumbs, after its days, under "**Breadcrumbs**";
+//   - with LinkRefs, the link reference definitions the project's
+//     bullets and notes used (RefLinker), last in its section. A session
+//     with no refs links nothing, and a section with no link has no
+//     definitions block.
 //
 // A Legend line follows the "# Retro:" heading. Global breadcrumbs follow
 // every group. Noise sessions are not listed: a line counts them by
@@ -88,6 +97,11 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 	}
 	if d.Legend != "" {
 		blocks = append(blocks, d.Legend)
+	}
+
+	var linker *RefLinker
+	if d.LinkRefs {
+		linker = NewRefLinker()
 	}
 
 	var all []SessionRow
@@ -113,16 +127,19 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 
 		if singleDay {
 			if len(rows) > 0 {
-				blocks = append(blocks, sessionList(rows, g))
+				blocks = append(blocks, sessionList(rows, g, linker))
 			}
 		} else {
 			for _, day := range byDay(rows) {
-				blocks = append(blocks, "**"+DayLabel(day[0].Day)+"**", sessionList(day, g))
+				blocks = append(blocks, "**"+DayLabel(day[0].Day)+"**", sessionList(day, g, linker))
 			}
 		}
 
 		if len(g.Breadcrumbs) > 0 {
 			blocks = append(blocks, "**Breadcrumbs**", BreadcrumbList(g.Breadcrumbs, singleDay))
+		}
+		if defs := linker.Block(); defs != "" {
+			blocks = append(blocks, defs)
 		}
 	}
 
@@ -177,15 +194,17 @@ func DayLabel(d journal.Day) string {
 
 // sessionList renders one bullet per row (g's Titles text or the row's
 // own title), each with the rest of a several-line title and then its
-// note nested under it.
-func sessionList(rows []SessionRow, g HumanGroup) string {
+// note nested under it. linker (nil: no links) links the refs of each
+// row's session in its bullet and nested text.
+func sessionList(rows []SessionRow, g HumanGroup, linker *RefLinker) string {
 	lines := make([]string, 0, len(rows))
 	for _, r := range rows {
 		key := r.Item.Key.DirName()
+		refs := r.Item.Session.Refs
 		title, rest, _ := strings.Cut(strings.TrimSpace(g.Titles[key]), "\n")
-		title = sessionTitle(r, strings.TrimSpace(title))
+		title = linker.Link(sessionTitle(r, strings.TrimSpace(title)), refs)
 		line := fmt.Sprintf("- %s <!-- %s -->", title, ShortID(r.Item.Key))
-		if note := indentNote(rest + "\n" + g.Notes[key]); note != "" {
+		if note := indentNote(linker.Link(rest+"\n"+g.Notes[key], refs)); note != "" {
 			line += "\n" + note
 		}
 		lines = append(lines, line)
