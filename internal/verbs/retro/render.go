@@ -20,15 +20,25 @@ type HumanDoc struct {
 	WindowStart       journal.Day
 	Groups            []HumanGroup
 	GlobalBreadcrumbs []journal.BreadcrumbEntry
+
+	// Legend, when not "", is a line under the "# Retro:" heading that
+	// explains a marker the bullets use.
+	Legend string
+	// Notices are lines after the noise footer, one block each — what
+	// the caller left out on purpose, beyond noise.
+	Notices []string
 }
 
 // HumanGroup is one project's part of a HumanDoc. Notes maps a session's
 // DirName to the text shown under its bullet; a session with no note
-// shows only its bullet.
+// shows only its bullet. Titles maps a session's DirName to its bullet
+// text, in place of its entry title or state; a session with no title
+// there gets the default.
 type HumanGroup struct {
 	Slug        string
 	Sessions    []SessionRow
 	Notes       map[string]string
+	Titles      map[string]string
 	Breadcrumbs []journal.BreadcrumbEntry
 }
 
@@ -55,13 +65,16 @@ const UnprojectedHeading = "(no project)"
 //   - inside it, a bold day label ("**Tue Nov 17**") per day that has a
 //     listed session, oldest first — left out when the window is a single
 //     day;
-//   - under each day, one list: a bullet per session (its entry title, or
-//     its state when it has none) that ends with the short session id in
-//     an HTML comment, and the session's note, trimmed, nested under it;
+//   - under each day, one list: a bullet per session (its Titles text,
+//     else its entry title, else its state) that ends with the short
+//     session id in an HTML comment, and the session's note, trimmed,
+//     nested under it. A Titles text of several lines puts its first
+//     line on the bullet and nests the rest before the note;
 //   - the project's breadcrumbs, after its days, under "**Breadcrumbs**".
 //
-// Global breadcrumbs follow every group. Noise sessions are not listed: a
-// last line counts them by reason. Blocks are separated by exactly one
+// A Legend line follows the "# Retro:" heading. Global breadcrumbs follow
+// every group. Noise sessions are not listed: a line counts them by
+// reason, and the Notices follow it. Blocks are separated by exactly one
 // blank line, and the document ends with one newline. No byte promise
 // (HANDOFF §8).
 func WriteHuman(w io.Writer, d HumanDoc) error {
@@ -72,6 +85,9 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 		blocks = append(blocks, fmt.Sprintf("# Retro: %s", d.Day))
 	} else {
 		blocks = append(blocks, fmt.Sprintf("# Retro: %s to %s", d.WindowStart, d.Day))
+	}
+	if d.Legend != "" {
+		blocks = append(blocks, d.Legend)
 	}
 
 	var all []SessionRow
@@ -97,11 +113,11 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 
 		if singleDay {
 			if len(rows) > 0 {
-				blocks = append(blocks, sessionList(rows, g.Notes))
+				blocks = append(blocks, sessionList(rows, g))
 			}
 		} else {
 			for _, day := range byDay(rows) {
-				blocks = append(blocks, "**"+dayLabel(day[0].Day)+"**", sessionList(day, g.Notes))
+				blocks = append(blocks, "**"+dayLabel(day[0].Day)+"**", sessionList(day, g))
 			}
 		}
 
@@ -120,6 +136,11 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 	}
 	if footer := noiseFooter(TallyNoise(all)); footer != "" {
 		blocks = append(blocks, footer)
+	}
+	for _, n := range d.Notices {
+		if n != "" {
+			blocks = append(blocks, n)
+		}
 	}
 
 	_, err := io.WriteString(w, strings.Join(blocks, "\n\n")+"\n")
@@ -154,13 +175,17 @@ func dayLabel(d journal.Day) string {
 	return t.Format("Mon Jan 2")
 }
 
-// sessionList renders one bullet per row, each with its note nested
-// under it.
-func sessionList(rows []SessionRow, notes map[string]string) string {
+// sessionList renders one bullet per row (g's Titles text or the row's
+// own title), each with the rest of a several-line title and then its
+// note nested under it.
+func sessionList(rows []SessionRow, g HumanGroup) string {
 	lines := make([]string, 0, len(rows))
 	for _, r := range rows {
-		line := fmt.Sprintf("- %s <!-- %s -->", sessionTitle(r), ShortID(r.Item.Key))
-		if note := indentNote(notes[r.Item.Key.DirName()]); note != "" {
+		key := r.Item.Key.DirName()
+		title, rest, _ := strings.Cut(strings.TrimSpace(g.Titles[key]), "\n")
+		title = sessionTitle(r, strings.TrimSpace(title))
+		line := fmt.Sprintf("- %s <!-- %s -->", title, ShortID(r.Item.Key))
+		if note := indentNote(rest + "\n" + g.Notes[key]); note != "" {
 			line += "\n" + note
 		}
 		lines = append(lines, line)
@@ -168,15 +193,18 @@ func sessionList(rows []SessionRow, notes map[string]string) string {
 	return strings.Join(lines, "\n")
 }
 
-// sessionTitle is a row's bullet text: the entry title when the session
-// is curated and has one, else its state in parentheses ("(captured)"),
-// with stale marked either way (M7).
-func sessionTitle(r SessionRow) string {
-	if r.Item.State() == journal.StateCurated && r.Title != "" {
+// sessionTitle is a row's bullet text: title when it is not "", else the
+// entry title when the session is curated and has one, else its state in
+// parentheses ("(captured)"), with stale marked either way (M7).
+func sessionTitle(r SessionRow, title string) string {
+	if title == "" && r.Item.State() == journal.StateCurated {
+		title = r.Title
+	}
+	if title != "" {
 		if r.Item.Stale() {
-			return r.Title + " (stale)"
+			return title + " (stale)"
 		}
-		return r.Title
+		return title
 	}
 	s := string(r.Item.State())
 	if r.Item.Stale() {

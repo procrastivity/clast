@@ -81,7 +81,9 @@ func TestBuildPage_MapsResult(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	e := retrocache.Entry{Project: "clast", Day: "2026-09-21", StartedAt: early, SessionID: "aaaaaaaa", Body: "body one"}
+	// Seeded through retrocache.EntryFor with the same facts retroverb
+	// passes for this row (the row carries zero SessionFacts).
+	e := retrocache.EntryFor("clast", "2026-09-21", curated.Session, result.Groups[1].Entries[0].Entry, 0, 0)
 	key, err := retrocache.EntryKey(e, "m1")
 	if err != nil {
 		t.Fatal(err)

@@ -29,6 +29,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 	var since string
 	var days int
 	var refresh bool
+	var agentSessions string
 
 	cmd := &cobra.Command{
 		Use:   "retro [<day>]",
@@ -51,13 +52,27 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"no endpoint call is made for it. This flow writes nothing — it renders a document, it does " +
 			"not curate. Human output is markdown, project → day → session: a \"## <project>\" " +
 			"heading, a bold day label per day with sessions (none for a single-day window), one " +
-			"bullet per session (title, short id in an HTML comment, summary nested under it), the " +
-			"project's breadcrumbs after its days, and a last line that counts the noise sessions it " +
-			"does not list (--json keeps them, noise: true).",
+			"bullet per session ending in its short id in an HTML comment, the project's breadcrumbs " +
+			"after its days, and a line that counts the noise sessions it does not list. A summary is " +
+			"a card (Driver human|agent|mixed, Kind work|review|research|noise, a headline, Open " +
+			"lines): a human or mixed session's bullet is its headline (later headline lines nested " +
+			"under it); an agent-run session's bullet is \"🤖 <headline>\", with a legend line under " +
+			"the title when one is shown; Open lines are not shown. A session whose card says Kind " +
+			"noise (the model judged it no real work) is not listed and is counted in the footer as " +
+			"\"judged noise\". An old summary with no Driver/Kind header keeps the session title as " +
+			"the bullet with the summary nested under it. --agent-sessions hide leaves agent-run " +
+			"sessions out and counts them in a \"Hidden:\" line after the footer; --agent-sessions " +
+			"full shows them like human sessions, plus their Open lines. --json keeps everything " +
+			"(noise sessions with noise: true, each entry's card fields) whatever --agent-sessions says.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())
 			ctx := cmd.Context()
+
+			agentMode, err := ParseAgentSessions(agentSessions)
+			if err != nil {
+				return err
+			}
 
 			dayArg := retroplumbing.DefaultDayArg
 			if len(args) == 1 {
@@ -140,7 +155,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			if flags.JSON {
 				return writeJSON(streams, doc)
 			}
-			return writeHuman(streams, doc)
+			return writeHuman(streams, doc, agentMode)
 		},
 	}
 
@@ -148,6 +163,10 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 	cmd.Flags().IntVar(&days, "days", 0, "a window of N days ending at <day> (N >= 1; --days 1 is exactly <day>, the same as --since -(N-1)d)")
 	cmd.MarkFlagsMutuallyExclusive("since", "days")
 	cmd.Flags().BoolVar(&refresh, "refresh", false, "bypass the summary cache and re-summarize every entry-bearing session")
+	cmd.Flags().StringVar(&agentSessions, "agent-sessions", string(AgentSessionsLine),
+		"how human output shows agent-driven sessions: line (one 🤖 line each), hide (left out, counted in a "+
+			"\"Hidden:\" line), or full (the 🤖 line plus its Open lines; human and mixed sessions "+
+			"never show Open lines); --json is unchanged")
 
 	surface.Annotate(cmd, surface.LLM)
 	return cmd
@@ -169,7 +188,11 @@ func displaySlug(slug string) string {
 // plumbing retro's own document shape (day/window_start/projects/
 // global_breadcrumbs, and each session/entry/breadcrumb fact set) plus
 // one additive field, "summary", on each entry-bearing session — task
-// brief's own suggested shape, chosen over inventing a divergent one. ---
+// brief's own suggested shape, chosen over inventing a divergent one.
+// The summary's parsed Card rides alongside it: "driver", "kind",
+// "headline" and "open" (Open lines; omitted when none). The card fields
+// are omitted on an entry with no summary (a noise entry), so it carries
+// no made-up defaults. ---
 
 type sessionRowJSON struct {
 	journal.Session
@@ -188,6 +211,10 @@ type entryRowJSON struct {
 	Tags        []string `json:"tags"`
 	Body        string   `json:"body"`
 	Summary     string   `json:"summary"`
+	Driver      string   `json:"driver,omitempty"`
+	Kind        string   `json:"kind,omitempty"`
+	Headline    string   `json:"headline,omitempty"`
+	Open        []string `json:"open,omitempty"`
 	DurationS   int64    `json:"duration_s"`
 	Subagents   int      `json:"subagents"`
 	Noise       bool     `json:"noise"`
@@ -232,6 +259,10 @@ func entryRowPayload(e FoldedEntry) entryRowJSON {
 		Tags:        tags,
 		Body:        e.Entry.Body,
 		Summary:     e.Summary,
+		Driver:      e.Card.Driver,
+		Kind:        e.Card.Kind,
+		Headline:    e.Card.Headline,
+		Open:        e.Card.Open,
 		DurationS:   int64(e.Duration / time.Second),
 		Subagents:   e.Subagents,
 		Noise:       e.Noise(),
@@ -288,8 +319,8 @@ func writeJSON(streams *iostreams.Streams, doc Document) error {
 // writeHuman renders the folded document as readable markdown through
 // plumbing retro's own renderer (retroplumbing.WriteHuman), so both verbs
 // share one layout — project → day → session — with each session's
-// condensed summary nested under its bullet in place of the full entry
-// body (flows/retro.md §3).
-func writeHuman(streams *iostreams.Streams, doc Document) error {
-	return retroplumbing.WriteHuman(streams.Out, doc.HumanDoc())
+// summary card in place of the full entry body (Document.HumanDoc,
+// flows/retro.md §4); mode is --agent-sessions.
+func writeHuman(streams *iostreams.Streams, doc Document, mode AgentSessions) error {
+	return retroplumbing.WriteHuman(streams.Out, doc.HumanDoc(mode))
 }

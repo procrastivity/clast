@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/procrastivity/clast/internal/entry"
+	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/prompt"
 )
 
@@ -126,11 +128,17 @@ func TestGet_UnreadableDir_TreatedAsMiss(t *testing.T) {
 
 func fixtureEntry() Entry {
 	return Entry{
-		Project:   "clast",
-		Day:       "2026-09-22",
-		StartedAt: time.Date(2026, 9, 22, 14, 3, 0, 0, time.UTC),
-		SessionID: "abc-123",
-		Body:      "did a thing\n\nand another",
+		Project:           "clast",
+		Day:               "2026-09-22",
+		StartedAt:         time.Date(2026, 9, 22, 14, 3, 0, 0, time.UTC),
+		SessionID:         "abc-123",
+		Title:             "did a thing",
+		Tags:              []string{"retro"},
+		Duration:          47 * time.Minute,
+		UserMessages:      6,
+		AssistantMessages: 14,
+		Subagents:         2,
+		Body:              "did a thing\n\nand another",
 	}
 }
 
@@ -194,5 +202,90 @@ func TestPromptData_FormatsStartedAtUTC(t *testing.T) {
 	e.StartedAt = time.Date(2026, 9, 22, 9, 3, 0, 0, time.FixedZone("CDT", -5*3600))
 	if got, want := e.PromptData()["started_at"], "2026-09-22T14:03:00Z"; got != want {
 		t.Errorf("started_at = %q, want %q", got, want)
+	}
+}
+
+// TestEntryFor_MapsSessionFacts pins the shared constructor retro and
+// analyze both key through: every field comes from the session record,
+// the entry, or the two derived facts passed in.
+func TestEntryFor_MapsSessionFacts(t *testing.T) {
+	started := time.Date(2026, 9, 22, 14, 3, 0, 0, time.UTC)
+	s := journal.Session{SessionID: "abc-123", StartedAt: started, Counts: journal.SessionCounts{User: 6, Assistant: 14}}
+	e := entry.Entry{Frontmatter: entry.Frontmatter{Title: "did a thing", Tags: []string{"retro"}}, Body: "did a thing\n\nand another"}
+	got := EntryFor("clast", "2026-09-22", s, e, 47*time.Minute, 2)
+	want := fixtureEntry()
+	if got.Project != want.Project || got.Day != want.Day || !got.StartedAt.Equal(want.StartedAt) ||
+		got.SessionID != want.SessionID || got.Title != want.Title || len(got.Tags) != 1 || got.Tags[0] != "retro" ||
+		got.Duration != want.Duration || got.UserMessages != want.UserMessages ||
+		got.AssistantMessages != want.AssistantMessages || got.Subagents != want.Subagents || got.Body != want.Body {
+		t.Errorf("EntryFor = %+v, want %+v", got, want)
+	}
+}
+
+// TestEntryKey_SessionHintsChangeKey confirms every per-session hint the
+// user template carries reaches the key: a changed title, tags,
+// duration, message count or subagent count keys a new summary.
+func TestEntryKey_SessionHintsChangeKey(t *testing.T) {
+	base, err := EntryKey(fixtureEntry(), "m1")
+	if err != nil {
+		t.Fatalf("EntryKey: %v", err)
+	}
+	for name, mutate := range map[string]func(*Entry){
+		"title":              func(e *Entry) { e.Title = "another title" },
+		"tags":               func(e *Entry) { e.Tags = nil },
+		"duration":           func(e *Entry) { e.Duration = 3 * time.Hour },
+		"user messages":      func(e *Entry) { e.UserMessages++ },
+		"assistant messages": func(e *Entry) { e.AssistantMessages++ },
+		"subagents":          func(e *Entry) { e.Subagents = 0 },
+	} {
+		e := fixtureEntry()
+		mutate(&e)
+		if k, _ := EntryKey(e, "m1"); k == base {
+			t.Errorf("EntryKey unchanged after a %s change, want a new key", name)
+		}
+	}
+}
+
+func TestPromptData_SessionHints(t *testing.T) {
+	data := fixtureEntry().PromptData()
+	for key, want := range map[string]string{
+		"title":              "did a thing",
+		"tags":               "retro",
+		"duration":           "47 min",
+		"user_messages":      "6",
+		"assistant_messages": "14",
+		"subagents":          "2",
+	} {
+		if got := data[key]; got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	e := fixtureEntry()
+	e.Tags = []string{"a", "b"}
+	if got := e.PromptData()["tags"]; got != "a, b" {
+		t.Errorf("tags = %q, want %q", got, "a, b")
+	}
+	e.Tags = nil
+	if got := e.PromptData()["tags"]; got != "none" {
+		t.Errorf("tags (empty) = %q, want %q", got, "none")
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for _, tc := range []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "unknown"},
+		{-time.Minute, "unknown"},
+		{30 * time.Second, "under 1 min"},
+		{time.Minute + 59*time.Second, "1 min"},
+		{59 * time.Minute, "59 min"},
+		{60 * time.Minute, "1 h 00 min"},
+		{2*time.Hour + 5*time.Minute + 40*time.Second, "2 h 05 min"},
+	} {
+		if got := FormatDuration(tc.d); got != tc.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tc.d, got, tc.want)
+		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -5707,10 +5708,14 @@ func TestRetro_JSON_HappyPath_AgainstStub(t *testing.T) {
 				Title     string `json:"title"`
 			} `json:"sessions"`
 			Entries []struct {
-				SessionID string `json:"session_id"`
-				Title     string `json:"title"`
-				Body      string `json:"body"`
-				Summary   string `json:"summary"`
+				SessionID string   `json:"session_id"`
+				Title     string   `json:"title"`
+				Body      string   `json:"body"`
+				Summary   string   `json:"summary"`
+				Driver    string   `json:"driver"`
+				Kind      string   `json:"kind"`
+				Headline  string   `json:"headline"`
+				Open      []string `json:"open"`
 			} `json:"entries"`
 		} `json:"projects"`
 	}
@@ -5729,6 +5734,10 @@ func TestRetro_JSON_HappyPath_AgainstStub(t *testing.T) {
 	}
 	if proj.Entries[0].Summary != "- Shipped: the retro cache" {
 		t.Errorf("entries[0].summary = %q, want the stub's canned completion", proj.Entries[0].Summary)
+	}
+	// An old-format (pre-card) summary parses to the defaults, whole.
+	if e := proj.Entries[0]; e.Driver != "human" || e.Kind != "work" || e.Headline != "- Shipped: the retro cache" || e.Open != nil {
+		t.Errorf("entries[0] card = driver %q kind %q headline %q open %v, want human/work, the whole summary, no open", e.Driver, e.Kind, e.Headline, e.Open)
 	}
 	if proj.Entries[0].Body == "" {
 		t.Error("entries[0].body = \"\", want the raw entry body still present (additive shape)")
@@ -5751,6 +5760,166 @@ func TestRetro_JSON_HappyPath_AgainstStub(t *testing.T) {
 	}
 	if strings.Contains(human.stdout, "###") || strings.Contains(human.stdout, "\n\n\n") {
 		t.Errorf("retro (human) stdout = %q, want no ### headings and no run of blank lines", human.stdout)
+	}
+}
+
+// TestRetro_JSON_CardFields_AgainstStub drives `clast retro <day> --json`
+// with a stub returning a new-format card summary: the entry keeps the
+// raw text as `summary` and carries the parsed `driver`, `kind`,
+// `headline` and `open` fields.
+func TestRetro_JSON_CardFields_AgainstStub(t *testing.T) {
+	journalDir := t.TempDir()
+	xdg := t.TempDir()
+	cacheHome := t.TempDir()
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+
+	const day = "2026-04-01"
+	curated := journal.SessionKey{Harness: "claude", NativeID: "curated-01"}
+	writeBriefEntry(t, journalDir, day, curated, time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC), dev, "shipped the retro cache")
+
+	const card = "Driver: agent\nKind: review\n**!61:** reviewed the retro cache, then approved it.\nOpen: docs pass\nOpen: second reviewer"
+	stub := llmtest.New(t, card)
+	writeLLMConfig(t, xdg, stub.URL(), "gpt-test")
+	env := []string{
+		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + cacheHome,
+		"CLAST_LLM_API_KEY=sk-test-key",
+	}
+
+	r := run(t, env, "retro", day, "--json")
+	if r.exitCode != 0 {
+		t.Fatalf("retro --json: exit=%d, want 0; stderr=%q", r.exitCode, r.stderr)
+	}
+	var payload struct {
+		Projects []struct {
+			Entries []struct {
+				Summary  string   `json:"summary"`
+				Driver   string   `json:"driver"`
+				Kind     string   `json:"kind"`
+				Headline string   `json:"headline"`
+				Open     []string `json:"open"`
+			} `json:"entries"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &payload); err != nil {
+		t.Fatalf("retro --json stdout is not one JSON value: %v; stdout=%q", err, r.stdout)
+	}
+	if len(payload.Projects) != 1 || len(payload.Projects[0].Entries) != 1 {
+		t.Fatalf("payload = %+v, want one project with one entry", payload)
+	}
+	e := payload.Projects[0].Entries[0]
+	if e.Summary != card {
+		t.Errorf("summary = %q, want the raw card text %q", e.Summary, card)
+	}
+	if e.Driver != "agent" || e.Kind != "review" {
+		t.Errorf("driver/kind = %q/%q, want agent/review", e.Driver, e.Kind)
+	}
+	if want := "**!61:** reviewed the retro cache, then approved it."; e.Headline != want {
+		t.Errorf("headline = %q, want %q", e.Headline, want)
+	}
+	if want := []string{"docs pass", "second reviewer"}; !reflect.DeepEqual(e.Open, want) {
+		t.Errorf("open = %q, want %q", e.Open, want)
+	}
+}
+
+// TestRetro_Human_AgentCard_AgainstStub drives `clast retro <day>` with
+// a stub returning an agent-driven card, under each --agent-sessions
+// value: line (default) prints one 🤖 bullet and the legend, hide leaves
+// it out with a Hidden line, full prints it plainly with its Open lines,
+// and --json is the same whatever the flag says.
+func TestRetro_Human_AgentCard_AgainstStub(t *testing.T) {
+	journalDir := t.TempDir()
+	xdg := t.TempDir()
+	cacheHome := t.TempDir()
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+
+	const day = "2026-04-01"
+	curated := journal.SessionKey{Harness: "claude", NativeID: "curated-01"}
+	writeBriefEntry(t, journalDir, day, curated, time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC), dev, "shipped the retro cache")
+
+	stub := llmtest.New(t, "Driver: agent\nKind: work\n**#61:** built the retro pages.\nOpen: docs pass")
+	writeLLMConfig(t, xdg, stub.URL(), "gpt-test")
+	env := []string{
+		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + cacheHome,
+		"CLAST_LLM_API_KEY=sk-test-key",
+	}
+
+	cases := []struct {
+		name       string
+		args       []string
+		want, deny []string
+	}{
+		{
+			name: "line (default)",
+			want: []string{
+				"# Retro: 2026-04-01\n\n🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n",
+				"- 🤖 **#61:** built the retro pages. <!-- claude-curated- -->\n",
+			},
+			deny: []string{"Open:", "Hidden:", "shipped the retro cache"},
+		},
+		{
+			name: "hide",
+			args: []string{"--agent-sessions", "hide"},
+			want: []string{"Hidden: 1 agent-run session (--agent-sessions line to show)\n"},
+			deny: []string{"🤖", "#61", "## widget"},
+		},
+		{
+			name: "full",
+			args: []string{"--agent-sessions", "full"},
+			want: []string{"🤖 = mostly agent-run", "- 🤖 **#61:** built the retro pages. <!-- claude-curated- -->\n  - Open: docs pass\n"},
+			deny: []string{"Hidden:"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := run(t, env, append([]string{"retro", day}, c.args...)...)
+			if r.exitCode != 0 {
+				t.Fatalf("retro %v: exit=%d, want 0; stderr=%q", c.args, r.exitCode, r.stderr)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(r.stdout, w) {
+					t.Errorf("stdout = %q, want it to contain %q", r.stdout, w)
+				}
+			}
+			for _, d := range c.deny {
+				if strings.Contains(r.stdout, d) {
+					t.Errorf("stdout = %q, want no %q", r.stdout, d)
+				}
+			}
+			if strings.Contains(r.stdout, "\n\n\n") {
+				t.Errorf("stdout = %q, want no run of blank lines", r.stdout)
+			}
+		})
+	}
+
+	plain := run(t, env, "retro", day, "--json")
+	hidden := run(t, env, "retro", day, "--json", "--agent-sessions", "hide")
+	if plain.exitCode != 0 || hidden.exitCode != 0 {
+		t.Fatalf("retro --json: exit=%d/%d, want 0; stderr=%q / %q", plain.exitCode, hidden.exitCode, plain.stderr, hidden.stderr)
+	}
+	if plain.stdout != hidden.stdout {
+		t.Errorf("retro --json differs with --agent-sessions hide:\n%s\nvs\n%s", plain.stdout, hidden.stdout)
+	}
+	if !strings.Contains(hidden.stdout, `"driver":"agent"`) {
+		t.Errorf("retro --json --agent-sessions hide = %q, want the agent entry kept", hidden.stdout)
+	}
+}
+
+// TestRetro_AgentSessions_InvalidValue_UsageError confirms an unknown
+// --agent-sessions value is a usage error (exit 2) naming the flag.
+func TestRetro_AgentSessions_InvalidValue_UsageError(t *testing.T) {
+	env := []string{"CLAST_JOURNAL_DIR=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir(), "XDG_CACHE_HOME=" + t.TempDir()}
+	r := run(t, env, "retro", "2026-04-01", "--agent-sessions", "sometimes")
+	if r.exitCode != 2 {
+		t.Fatalf("exit=%d, want 2 (usage); stdout=%q stderr=%q", r.exitCode, r.stdout, r.stderr)
+	}
+	if !strings.Contains(r.stderr, "--agent-sessions") || r.stdout != "" {
+		t.Errorf("stdout=%q stderr=%q, want nothing on stdout and the flag named on stderr", r.stdout, r.stderr)
 	}
 }
 
