@@ -71,6 +71,38 @@ func goldenCases() []goldenPairCase {
 				"body":               "## What shipped\n- Fixed wake ordering\n\n## Open threads\n- brief empty-state guard still needs a test",
 			},
 		},
+		{
+			name: "retro-day-digest",
+			pair: prompt.RetroDayDigest,
+			data: map[string]string{
+				"project": "clast",
+				"day":     "2026-09-10",
+				"cards": "[claude-aaaa1111] driver: human, kind: research\n" +
+					"**Wake ordering:** Planned the fix for groups sorted by first appearance.\n\n" +
+					"[claude-bbbb2222] driver: human, kind: work\n" +
+					"**Wake ordering (PR #12):** Sorted groups by the most recent activity. PR #12 merged.\n" +
+					"Open: brief empty-state guard still needs a test",
+			},
+		},
+		{
+			name: "retro-rollup",
+			pair: prompt.RetroRollup,
+			data: map[string]string{
+				"start": "2026-09-08",
+				"end":   "2026-09-10",
+				"digests": "Project: clast\n" +
+					"Reviews: 2\n" +
+					"2026-09-08:\n" +
+					"- **Wake ordering (PR #12):** Sorted groups by the most recent activity. PR #12 merged.\n" +
+					"2026-09-10:\n" +
+					"- 🤖 **Retro cache:** Built the summary cache. Second runs make 0 requests.\n\n" +
+					"Project: widget\n" +
+					"2026-09-09:\n" +
+					"- **#7:** Fixed the cutoff bug. MR !3 opened.",
+				"open": "- clast, 2026-09-08: brief empty-state guard still needs a test\n" +
+					"- widget, 2026-09-09: merge MR !3",
+			},
+		},
 	}
 }
 
