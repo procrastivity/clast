@@ -1,6 +1,9 @@
 package retro_test
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -477,5 +480,214 @@ func TestRun_GroupOrder_RegisteredUnregisteredUnprojected(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("Groups = %v, want %v", got, want)
 		}
+	}
+}
+
+// TestNoiseReason confirms the noise rule's three reasons, their
+// precedence (dismissed over not substantive over interrupted), and the
+// interrupted rule's two boundaries: counts.user <= 1 and a duration
+// strictly under 60s.
+func TestNoiseReason(t *testing.T) {
+	start := mustParseTime(t, "2026-09-11T09:00:00Z")
+	sess := func(user int, substantive bool, d time.Duration) journal.Session {
+		return journal.Session{
+			StartedAt:    start,
+			LastActiveAt: start.Add(d),
+			Counts:       journal.SessionCounts{User: user, Assistant: 1},
+			Substantive:  substantive,
+		}
+	}
+	interrupted := func(s journal.Session) journal.Session {
+		s.EndedInterrupted = true
+		return s
+	}
+	cases := []struct {
+		name  string
+		state journal.CurationState
+		s     journal.Session
+		want  string
+	}{
+		{"real work", journal.StateCurated, sess(3, true, 20*time.Minute), ""},
+		{"captured real work", journal.StateCaptured, sess(2, true, 30*time.Second), ""},
+		{"dismissed", journal.StateDismissed, sess(3, true, 20*time.Minute), retro.NoiseDismissed},
+		{"dismissed beats not substantive", journal.StateDismissed, sess(1, false, time.Second), retro.NoiseDismissed},
+		{"not substantive", journal.StateCaptured, sess(3, false, 20*time.Minute), retro.NoiseNotSubstantive},
+		{"not substantive beats interrupted", journal.StateCurated, sess(1, false, time.Second), retro.NoiseNotSubstantive},
+		{"interrupted", journal.StateCurated, sess(1, true, 9*time.Second), retro.NoiseInterrupted},
+		{"interrupted, no user message", journal.StateCaptured, sess(0, true, 0), retro.NoiseInterrupted},
+		{"short at 14s", journal.StateCurated, sess(1, true, 14*time.Second), retro.NoiseInterrupted},
+		{"not short at 15s", journal.StateCurated, sess(1, true, 15*time.Second), ""},
+		{"one prompt answered in 49s is real work", journal.StateCurated, sess(1, true, 49*time.Second), ""},
+		{"interrupt marker at 15 minutes", journal.StateCurated, interrupted(sess(1, true, 15*time.Minute)), retro.NoiseInterrupted},
+		{"interrupt marker with 2 user messages is real work", journal.StateCurated, interrupted(sess(2, true, 15*time.Minute)), ""},
+		{"not interrupted with 2 user messages", journal.StateCurated, sess(2, true, time.Second), ""},
+		{"interrupted, unknown duration", journal.StateCurated, journal.Session{Counts: journal.SessionCounts{User: 1}, Substantive: true}, retro.NoiseInterrupted},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := retro.NoiseReason(c.state, c.s); got != c.want {
+				t.Errorf("NoiseReason = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestSessionDuration confirms duration is last_active_at - started_at,
+// and 0 when either timestamp is unset or the span is negative.
+func TestSessionDuration(t *testing.T) {
+	start := mustParseTime(t, "2026-09-11T09:00:00Z")
+	cases := []struct {
+		name string
+		s    journal.Session
+		want time.Duration
+	}{
+		{"span", journal.Session{StartedAt: start, LastActiveAt: start.Add(90 * time.Second)}, 90 * time.Second},
+		{"no start", journal.Session{LastActiveAt: start}, 0},
+		{"no last active", journal.Session{StartedAt: start}, 0},
+		{"negative", journal.Session{StartedAt: start, LastActiveAt: start.Add(-time.Minute)}, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := retro.SessionDuration(c.s); got != c.want {
+				t.Errorf("SessionDuration = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// writeSession writes one session.json with the given counts, span, and
+// substantive flag — the facts the noise rule reads.
+func writeSession(t *testing.T, root, shard string, key journal.SessionKey, start time.Time, span time.Duration, user int, substantive bool) {
+	t.Helper()
+	if err := journal.WriteSession(root, shard, key, journal.Session{
+		Machine: "framework", StartedAt: start, LastActiveAt: start.Add(span), CapturedAt: start.Add(span),
+		Counts:      journal.SessionCounts{User: user, Assistant: 1},
+		Substantive: substantive,
+		Transcript:  journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: key.NativeID},
+	}); err != nil {
+		t.Fatalf("WriteSession(%s): %v", key.DirName(), err)
+	}
+}
+
+// TestRun_SessionFacts confirms Run fills every row's SessionFacts: the
+// duration, the subagents/*.meta.json count (other files in subagents/
+// do not count), and the noise reason — on both the session row and the
+// entry row of a curated session — and that Result.NoiseTally counts
+// noise sessions by reason, in precedence order.
+func TestRun_SessionFacts(t *testing.T) {
+	fx := journaltest.New(t)
+	root := fx.Root()
+	const shard = "2026-09-11"
+	day := journal.Day(shard)
+	start := mustParseTime(t, "2026-09-11T09:00:00-05:00")
+
+	work := journal.SessionKey{Harness: "claude", NativeID: "work"}
+	fx.Curated(shard, work, journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "w"},
+		start, start.Add(time.Hour), "framework", "real work")
+	subagents := journal.SubagentsDir(root, shard, work)
+	if err := os.MkdirAll(subagents, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"agent-a.jsonl", "agent-a.meta.json", "agent-b.jsonl", "agent-b.meta.json"} {
+		if err := os.WriteFile(filepath.Join(subagents, name), []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stub := journal.SessionKey{Harness: "claude", NativeID: "stub"}
+	writeSession(t, root, shard, stub, start.Add(time.Minute), 5*time.Second, 1, true)
+	quiet := journal.SessionKey{Harness: "claude", NativeID: "quiet"}
+	writeSession(t, root, shard, quiet, start.Add(2*time.Minute), 10*time.Minute, 2, false)
+	stub2 := journal.SessionKey{Harness: "pi", NativeID: "stub2"}
+	writeSession(t, root, shard, stub2, start.Add(3*time.Minute), 3*time.Second, 1, true)
+	gone := journal.SessionKey{Harness: "claude", NativeID: "gone"}
+	fx.Dismissed(shard, gone, journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "g"},
+		start.Add(4*time.Minute), start.Add(time.Hour), "framework", "noise")
+
+	result, err := retro.Run(root, day, day, mustCutoff(t, "04:00"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(result.Groups) != 1 {
+		t.Fatalf("Groups = %+v, want 1 (all no-project)", result.Groups)
+	}
+	g := result.Groups[0]
+	type facts struct {
+		dur       time.Duration
+		subagents int
+		reason    string
+	}
+	want := map[journal.SessionKey]facts{
+		work:  {20 * time.Minute, 2, ""},
+		stub:  {5 * time.Second, 0, retro.NoiseInterrupted},
+		quiet: {10 * time.Minute, 0, retro.NoiseNotSubstantive},
+		stub2: {3 * time.Second, 0, retro.NoiseInterrupted},
+		gone:  {20 * time.Minute, 0, retro.NoiseDismissed},
+	}
+	if len(g.Sessions) != len(want) {
+		t.Fatalf("Sessions = %d, want %d", len(g.Sessions), len(want))
+	}
+	for _, r := range g.Sessions {
+		w := want[r.Item.Key]
+		got := facts{r.Duration, r.Subagents, r.NoiseReason}
+		if got != w {
+			t.Errorf("%s facts = %+v, want %+v", r.Item.Key.DirName(), got, w)
+		}
+		if r.Noise() != (w.reason != "") {
+			t.Errorf("%s Noise() = %v, want %v", r.Item.Key.DirName(), r.Noise(), w.reason != "")
+		}
+	}
+	if len(g.Entries) != 1 || g.Entries[0].Subagents != 2 || g.Entries[0].Noise() {
+		t.Errorf("Entries = %+v, want the one curated entry carrying its facts (2 subagents, not noise)", g.Entries)
+	}
+
+	tally := result.NoiseTally()
+	wantTally := retro.NoiseTally{Total: 4, ByReason: []retro.ReasonCount{
+		{Reason: retro.NoiseDismissed, Count: 1},
+		{Reason: retro.NoiseNotSubstantive, Count: 1},
+		{Reason: retro.NoiseInterrupted, Count: 2},
+	}}
+	if fmt.Sprint(tally) != fmt.Sprint(wantTally) {
+		t.Errorf("NoiseTally = %+v, want %+v", tally, wantTally)
+	}
+}
+
+// TestTallyNoise_Empty confirms a window with no noise tallies zero and
+// no reasons.
+func TestTallyNoise_Empty(t *testing.T) {
+	tally := retro.TallyNoise([]retro.SessionRow{{}, {}})
+	if tally.Total != 0 || len(tally.ByReason) != 0 {
+		t.Errorf("TallyNoise = %+v, want zero", tally)
+	}
+}
+
+// TestResolveWindowStart_Days confirms --days N is a window of N days
+// ending at day (--days 15 == --since -14d; --days 1 is exactly day),
+// that N < 1 is refused, and that --days with --since is refused.
+func TestResolveWindowStart_Days(t *testing.T) {
+	day := journal.Day("2026-12-01")
+	n := func(v int) *int { return &v }
+
+	got, err := retro.ResolveWindowStart(day, "", n(15))
+	if err != nil || got != "2026-11-17" {
+		t.Errorf("--days 15 = %q, %v; want 2026-11-17", got, err)
+	}
+	since, err := retro.ResolveWindowStart(day, "-14d", nil)
+	if err != nil || since != got {
+		t.Errorf("--since -14d = %q, %v; want %q (same as --days 15)", since, err, got)
+	}
+	if got, err := retro.ResolveWindowStart(day, "", n(1)); err != nil || got != day {
+		t.Errorf("--days 1 = %q, %v; want %q (single day)", got, err, day)
+	}
+	if got, err := retro.ResolveWindowStart(day, "", nil); err != nil || got != day {
+		t.Errorf("no flags = %q, %v; want %q", got, err, day)
+	}
+	for _, bad := range []int{0, -3} {
+		if _, err := retro.ResolveWindowStart(day, "", n(bad)); err == nil {
+			t.Errorf("--days %d: want an error", bad)
+		}
+	}
+	if _, err := retro.ResolveWindowStart(day, "-3d", n(4)); err == nil {
+		t.Error("--days with --since: want an error")
 	}
 }

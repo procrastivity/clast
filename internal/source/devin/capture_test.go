@@ -125,7 +125,7 @@ func TestCaptureDeterministic(t *testing.T) {
 func TestCaptureEdgeSessions(t *testing.T) {
 	s := NewAt(buildStore(t, "edge-cases.sql"))
 
-	// Interrupted session: chain tip at node 4, malformed node 6 is a
+	// EndedInterrupted session: chain tip at node 4, malformed node 6 is a
 	// per-node diagnostic (never a failure), NULL tool_call_json and
 	// rejected verdicts export verbatim.
 	a := artifacts{}

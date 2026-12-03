@@ -92,8 +92,22 @@ type Session struct {
 	// keeps the shortfall in the record itself instead of a one-time
 	// capture diagnostic. Additive (omitempty): absent means clean or
 	// pre-dates the field.
-	Incomplete bool                  `json:"incomplete,omitempty"`
-	Transcript TranscriptFingerprint `json:"transcript"`
+	Incomplete bool `json:"incomplete,omitempty"`
+	// EndedInterrupted records that the session ended at a user
+	// interrupt: the user stopped a reply or a tool call, and no reply
+	// came after it. An interrupt the session went on past does not
+	// count. Retro's noise rule reads it: a one-prompt session abandoned
+	// at an interrupt is noise. Additive (omitempty): absent means it did
+	// not end interrupted, or a document whose FactsVersion predates the
+	// fact.
+	EndedInterrupted bool                  `json:"ended_interrupted,omitempty"`
+	Transcript       TranscriptFingerprint `json:"transcript"`
+	// FactsVersion is the revision of the source fact rules this
+	// document reflects (source.FactsVersion). Absent (0) marks a
+	// document captured before facts were versioned; capture backfills
+	// the newer facts of such a session in place, once, and stamps the
+	// current version.
+	FactsVersion int `json:"facts_version,omitempty"`
 }
 
 // WriteSession writes session.json for key under shard, creating the

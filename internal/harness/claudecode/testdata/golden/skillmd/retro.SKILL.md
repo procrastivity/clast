@@ -1,6 +1,6 @@
 ---
 name: retro
-description: "Render a day-by-project retrospective of captured sessions, curated entries, and breadcrumbs. Use when the user says retro, asks for a look back at a day or period, or wants a retrospective across every project active in it."
+description: "Render a project-by-day retrospective of captured sessions, curated entries, and breadcrumbs. Use when the user says retro, asks for a look back at a day or period, or wants a retrospective across every project active in it."
 ---
 
 # clast retro
@@ -39,4 +39,4 @@ window — the asset is the one place this shape is defined.
 | `clast plumbing asset` | `<path>` | print one asset's resolved content — override -> shipped -> embedded |
 | `clast plumbing wake` |  | the wake shape's deterministic working set (V8/V20) |
 | `clast plumbing brief` | `[<project>]` | the brief shape's gathered material (V8/V20) |
-| `clast plumbing retro` | `[<day>]` | the retro shape's day→project document (V8/V20) |
+| `clast plumbing retro` | `[<day>]` | the retro shape's project→day document (V8/V20) |

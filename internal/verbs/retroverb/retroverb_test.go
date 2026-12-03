@@ -497,3 +497,95 @@ func TestSummarize_UnregisteredGroup_PromptNamesIt(t *testing.T) {
 		t.Errorf("prompt does not name the unregistered group:\n%s", user)
 	}
 }
+
+// TestSummarize_NoiseEntriesMakeNoRequest confirms a noise entry (here
+// an interrupted curated session) is never summarized: the endpoint sees
+// exactly one request (the real entry's), the noise entry has no summary
+// key, Fold leaves its Summary empty, and HasEntries is false for a
+// window whose only entries are noise, so no client is needed at all.
+func TestSummarize_NoiseEntriesMakeNoRequest(t *testing.T) {
+	stub := llmtest.New(t, "- Shipped: fixed the bug")
+	t.Setenv("CLAST_LLM_API_KEY", "sk-test-key")
+	client, err := llm.NewClient(cfgWith(stub.URL(), "gpt-test"))
+	if err != nil {
+		t.Fatalf("llm.NewClient: %v", err)
+	}
+
+	day := journal.Day("2026-09-11")
+	result := oneEntryResult(day, "Real work.")
+	noiseItem := journal.WalkItem{
+		Key: journal.SessionKey{Harness: "claude", NativeID: "noise-01"},
+		Session: journal.Session{
+			Harness: "claude", SessionID: "noise-01",
+			StartedAt: time.Date(2026, 9, 11, 10, 0, 0, 0, time.UTC), Counts: journal.SessionCounts{User: 1, Assistant: 2},
+		},
+		CurationPresent: true,
+		Curation:        journal.Curation{State: journal.StateCurated},
+	}
+	facts := retroplumbing.SessionFacts{Duration: 5 * time.Second, NoiseReason: retroplumbing.NoiseInterrupted}
+	g := &result.Groups[0]
+	g.Sessions = append(g.Sessions, retroplumbing.SessionRow{Item: noiseItem, Day: day, Title: "interrupted", SessionFacts: facts})
+	g.Entries = append(g.Entries, retroplumbing.EntryRow{
+		Item: noiseItem, Day: day, SessionFacts: facts,
+		Entry: entry.Entry{Frontmatter: entry.Frontmatter{Title: "interrupted"}, Body: "EndedInterrupted before any output."},
+	})
+
+	summaries, stats, err := retroverb.Summarize(context.Background(), result, client, t.TempDir(), false)
+	if err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+	if n := len(stub.Requests()); n != 1 {
+		t.Fatalf("requests = %d, want 1 (the noise entry makes none)", n)
+	}
+	if stats.Requests != 1 || stats.CacheHits != 0 {
+		t.Errorf("stats = %+v, want 1 request, 0 hits", stats)
+	}
+	if _, ok := summaries["claude-noise-01"]; ok {
+		t.Errorf("summaries = %+v, want no entry for the noise session", summaries)
+	}
+
+	doc := retroverb.Fold(result, summaries)
+	for _, e := range doc.Groups[0].Entries {
+		if e.Noise() && e.Summary != "" {
+			t.Errorf("noise entry %s Summary = %q, want empty", e.Item.Key.DirName(), e.Summary)
+		}
+	}
+	tally := doc.NoiseTally()
+	if tally.Total != 1 || len(tally.ByReason) != 1 || tally.ByReason[0] != (retroplumbing.ReasonCount{Reason: retroplumbing.NoiseInterrupted, Count: 1}) {
+		t.Errorf("NoiseTally = %+v, want 1 interrupted", tally)
+	}
+
+	onlyNoise := result
+	onlyNoise.Groups = []retroplumbing.ProjectGroup{{Slug: "widget", Sessions: g.Sessions[1:], Entries: g.Entries[1:]}}
+	if retroverb.HasEntries(onlyNoise) {
+		t.Error("HasEntries = true, want false (the only entry is noise)")
+	}
+}
+
+// TestDocumentHumanDoc_SummaryNestedUnderBullet confirms the folded
+// document renders project → session with each entry's trimmed summary
+// (never its full body) nested under the session's bullet, the short id
+// in an HTML comment, no separate Sessions/Summaries headings, and no
+// run of blank lines even when the cached summary starts with blank
+// lines.
+func TestDocumentHumanDoc_SummaryNestedUnderBullet(t *testing.T) {
+	day := journal.Day("2026-09-11")
+	result := oneEntryResult(day, "the full entry body")
+	doc := retroverb.Fold(result, map[string]string{"claude-sess-01": "\n\n- **Shipped:** the fix\n- **Open:** docs\n"})
+
+	var b strings.Builder
+	if err := retroplumbing.WriteHuman(&b, doc.HumanDoc()); err != nil {
+		t.Fatalf("WriteHuman: %v", err)
+	}
+	got := b.String()
+	want := "# Retro: 2026-09-11\n\n## widget\n\n" +
+		"- fixed the wake ordering bug <!-- claude-sess-01 -->\n" +
+		"  - **Shipped:** the fix\n" +
+		"  - **Open:** docs\n"
+	if got != want {
+		t.Errorf("WriteHuman(doc.HumanDoc()) =\n%s\nwant\n%s", got, want)
+	}
+	if strings.Contains(got, "the full entry body") {
+		t.Error("output carries the full entry body, want only the summary")
+	}
+}

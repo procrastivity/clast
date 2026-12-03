@@ -43,7 +43,7 @@ func Gather(dayArg, since string) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	windowStart, err := retroplumbing.ResolveWindowStart(day, since)
+	windowStart, err := retroplumbing.ResolveWindowStart(day, since, nil)
 	if err != nil {
 		return Page{}, err
 	}

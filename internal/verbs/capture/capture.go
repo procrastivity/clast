@@ -5,14 +5,16 @@
 // and worktree facts (M17), writes session.json, and applies M3's
 // auto-dismissal itself. An unchanged session whose prior capture
 // resolved no project retries resolution and backfills session.json in
-// place once the clone is registered (M13/M15). Unreadable sessions are
-// stderr diagnostics, never a failed run.
+// place once the clone is registered (M13/M15); one recorded below the
+// current source.FactsVersion gets its newer facts backfilled the same
+// way. Unreadable sessions are stderr diagnostics, never a failed run.
 package capture
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/procrastivity/clast/internal/clasterr"
@@ -210,14 +212,7 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 			return nil, []source.Diagnostic{{Path: d.Path, Err: err}}, nil
 		}
 		if unchanged {
-			if prior.Session.Project != nil {
-				return nil, nil, nil // unchanged — the silent common case (V13).
-			}
-			// Unchanged transcript, but the prior capture resolved no
-			// project (captured before `clast init`, M15): retry
-			// resolution and backfill session.json in place if the clone
-			// is registered now.
-			return backfillProject(ctx, deps, src, d, prior, key)
+			return backfillUnchanged(ctx, deps, src, d, prior, key)
 		}
 	}
 
@@ -286,18 +281,20 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 	}
 
 	session := journal.Session{
-		Machine:      machine,
-		Cwd:          dir,
-		Worktree:     "",
-		Branch:       facts.Branch,
-		StartedAt:    facts.StartedAt,
-		LastActiveAt: facts.LastActiveAt,
-		CapturedAt:   now,
-		SourcePath:   d.Path,
-		Counts:       facts.Counts,
-		Substantive:  facts.Substantive,
-		Incomplete:   facts.Incomplete,
-		Transcript:   facts.Transcript,
+		Machine:          machine,
+		Cwd:              dir,
+		Worktree:         "",
+		Branch:           facts.Branch,
+		StartedAt:        facts.StartedAt,
+		LastActiveAt:     facts.LastActiveAt,
+		CapturedAt:       now,
+		SourcePath:       d.Path,
+		Counts:           facts.Counts,
+		Substantive:      facts.Substantive,
+		Incomplete:       facts.Incomplete,
+		EndedInterrupted: facts.EndedInterrupted,
+		Transcript:       facts.Transcript,
+		FactsVersion:     source.FactsVersion,
 	}
 	if dir != "" {
 		// Correlation gave a directory; the registry may still not know
@@ -327,47 +324,86 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 	return &Captured{Key: key, Shard: shard, Recaptured: recapture, AutoDismissed: autoDismissed}, diags, nil
 }
 
+// backfillUnchanged handles a session whose transcript is unchanged
+// since its last capture. The common case is silent and writes nothing
+// (V13). Two backfills may apply, both to the prior session.json in
+// place and folded into at most one write:
+//
+//   - project: the prior capture resolved no project (captured before
+//     `clast init`, M15) — retry resolution, see backfillProject;
+//   - facts: the prior document predates source.FactsVersion — recompute
+//     the newer facts, see backfillFacts.
+//
+// Everything else in the prior document — captured_at, the transcript
+// fingerprint, counts — is preserved verbatim, so a curated session
+// cannot become stale (M7) and the next sweep hits the silent path.
+// Only session.json is written: the transcript copy and curation
+// documents are never touched, so a standing dismissal or entry is
+// unaffected. Only a resolved project is reported (a Captured row); a
+// cwd or facts backfill is silent — nothing a user acts on changed.
+func backfillUnchanged(ctx context.Context, deps Deps, src source.Source, d source.Discovered, prior journal.WalkItem, key journal.SessionKey) (*Captured, []source.Diagnostic, error) {
+	session := prior.Session
+	var diags []source.Diagnostic
+	var dirty, resolved bool
+
+	if session.Project == nil {
+		changed, ok, pDiags, err := backfillProject(ctx, deps, src, d, &session)
+		diags = append(diags, pDiags...)
+		if err != nil {
+			return nil, diags, err
+		}
+		dirty, resolved = changed, ok
+	}
+	if session.FactsVersion < source.FactsVersion {
+		changed, fDiags, err := backfillFacts(ctx, deps, src, prior.Shard, key, &session)
+		diags = append(diags, fDiags...)
+		if err != nil {
+			return nil, diags, err
+		}
+		dirty = dirty || changed
+	}
+
+	if !dirty {
+		return nil, diags, nil // unchanged — the silent common case (V13).
+	}
+	if err := journal.WriteSession(deps.Root, prior.Shard, key, session); err != nil {
+		return nil, diags, err
+	}
+	if resolved {
+		return &Captured{Key: key, Shard: prior.Shard, ProjectBackfilled: true}, diags, nil
+	}
+	return nil, diags, nil
+}
+
 // backfillProject retries project resolution for an unchanged session
-// whose prior capture resolved none, and rewrites session.json in place
-// when a project resolves now. Everything else in the prior document —
-// captured_at, the transcript fingerprint, counts — is preserved
-// verbatim, so a curated session cannot become stale (M7) and the next
-// sweep hits the silent early exit. Only session.json is written: the
-// transcript copy and curation documents are never touched, so a
-// standing dismissal or entry is unaffected. A still-unresolvable
-// session stays silent and is retried on every sweep.
-func backfillProject(ctx context.Context, deps Deps, src source.Source, d source.Discovered, prior journal.WalkItem, key journal.SessionKey) (*Captured, []source.Diagnostic, error) {
+// whose prior capture resolved none, updating session in place: changed
+// reports any edit, resolved a newly resolved project. A
+// still-unresolvable session is retried on every sweep. Its cwd is
+// still worth recording: a session captured before the field existed
+// gets it once, and every later sweep finds it equal.
+func backfillProject(ctx context.Context, deps Deps, src source.Source, d source.Discovered, session *journal.Session) (changed, resolved bool, diags []source.Diagnostic, err error) {
 	dir, diags, err := src.Correlate(ctx, d)
 	if err != nil {
 		if isCancellation(err) {
-			return nil, diags, err
+			return false, false, diags, err
 		}
 		diags = append(diags, source.Diagnostic{Path: d.Path, Err: err})
-		return nil, diags, nil
+		return false, false, diags, nil
 	}
 	if dir == "" {
-		return nil, diags, nil // still no cwd evidence — stays projectless.
+		return false, false, diags, nil // still no cwd evidence — stays projectless.
 	}
 	cc, err := registry.ResolveCurrentClone(ctx, deps.Root, dir)
 	if err != nil {
 		// Still unregistered, vanished, or not a git repo — the same
 		// projectless-not-uncaptured posture as the fresh-capture path.
-		// The cwd is still worth recording: a session captured before
-		// the field existed gets it once, silently (nothing a user acts
-		// on changed, so V13's no-output-when-nothing-to-do holds), and
-		// every later sweep finds it equal and writes nothing.
-		if prior.Session.Cwd == dir {
-			return nil, diags, nil
+		if session.Cwd == dir {
+			return false, false, diags, nil
 		}
-		session := prior.Session
 		session.Cwd = dir
-		if err := journal.WriteSession(deps.Root, prior.Shard, key, session); err != nil {
-			return nil, diags, err
-		}
-		return nil, diags, nil
+		return true, false, diags, nil
 	}
 
-	session := prior.Session
 	session.Cwd = dir
 	session.Project = &journal.SessionProject{
 		ID:    cc.Project.ID,
@@ -377,10 +413,47 @@ func backfillProject(ctx context.Context, deps Deps, src source.Source, d source
 		Path:  dir,
 	}
 	session.Worktree = cc.Worktree
-	if err := journal.WriteSession(deps.Root, prior.Shard, key, session); err != nil {
-		return nil, diags, err
+	return true, true, diags, nil
+}
+
+// backfillFacts brings an unchanged session recorded below
+// source.FactsVersion up to it, updating session in place. A source
+// implementing the OPTIONAL source.Rescan seam re-derives the facts
+// from the committed transcript copy (the very bytes the recorded
+// fingerprint names; the unchanged verdict already matched them to the
+// live source), and only the facts added since version 0 are taken —
+// today, EndedInterrupted. A source without the seam reports none of those
+// facts, so the zero value already is the answer and only the version
+// is stamped. A copy that cannot be read is a diagnostic: the version
+// stays, and the next sweep retries.
+func backfillFacts(ctx context.Context, deps Deps, src source.Source, shard string, key journal.SessionKey, session *journal.Session) (bool, []source.Diagnostic, error) {
+	if rs, ok := src.(source.Rescan); ok {
+		path, err := journal.TranscriptPath(deps.Root, shard, key, session.Transcript.Artifact)
+		if err != nil {
+			return false, []source.Diagnostic{{Path: journal.SessionDir(deps.Root, shard, key), Err: err}}, nil
+		}
+		facts, err := rescan(ctx, rs, path, *session)
+		if err != nil {
+			if isCancellation(err) {
+				return false, nil, err
+			}
+			return false, []source.Diagnostic{{Path: path, Err: err}}, nil
+		}
+		session.EndedInterrupted = facts.EndedInterrupted
 	}
-	return &Captured{Key: key, Shard: prior.Shard, ProjectBackfilled: true}, diags, nil
+	session.FactsVersion = source.FactsVersion
+	return true, nil, nil
+}
+
+// rescan opens the committed transcript copy at path and hands it to rs.
+func rescan(ctx context.Context, rs source.Rescan, path string, prior journal.Session) (source.Facts, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return source.Facts{}, err
+	}
+	// Deliberate discard: read-only file.
+	defer func() { _ = f.Close() }()
+	return rs.RescanFacts(ctx, f, prior)
 }
 
 // applyAutoDismissal is M3 at capture time, both directions:

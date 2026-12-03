@@ -41,4 +41,4 @@ asset is exactly the drift this skill exists to avoid.
 | `clast plumbing asset` | `<path>` | print one asset's resolved content — override -> shipped -> embedded |
 | `clast plumbing wake` |  | the wake shape's deterministic working set (V8/V20) |
 | `clast plumbing brief` | `[<project>]` | the brief shape's gathered material (V8/V20) |
-| `clast plumbing retro` | `[<day>]` | the retro shape's day→project document (V8/V20) |
+| `clast plumbing retro` | `[<day>]` | the retro shape's project→day document (V8/V20) |

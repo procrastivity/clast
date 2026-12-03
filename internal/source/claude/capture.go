@@ -47,24 +47,25 @@ func (s *Source) Capture(_ context.Context, d source.Discovered, write source.Wr
 	}
 	cs.finish()
 
-	facts := source.Facts{
-		StartedAt:    cs.facts.StartedAt,
-		LastActiveAt: cs.facts.LastActiveAt,
-		Branch:       cs.facts.Branch,
-		Counts: journal.SessionCounts{
-			User:      cs.facts.UserCount,
-			Assistant: cs.facts.AssistantCount,
-		},
-		// The open call's resolution: substantive = Claude replied at
-		// least once in the main transcript (sidecars excluded).
-		Substantive: cs.facts.AssistantCount >= 1,
-		Transcript: journal.TranscriptFingerprint{
-			Format: TranscriptFormat,
-			Lines:  cs.lines,
-			SHA256: hex.EncodeToString(cs.h.Sum(nil)),
-		},
+	facts := cs.sourceFacts()
+	facts.Transcript = journal.TranscriptFingerprint{
+		Format: TranscriptFormat,
+		Lines:  cs.lines,
+		SHA256: hex.EncodeToString(cs.h.Sum(nil)),
 	}
 	return facts, s.captureSidecars(d, write), nil
+}
+
+// RescanFacts implements source.Rescan: the same scan Capture runs,
+// over a committed transcript copy, for the facts backfill. The
+// fingerprint is left zero — the verb keeps the recorded one.
+func (s *Source) RescanFacts(_ context.Context, transcript io.Reader, _ journal.Session) (source.Facts, error) {
+	cs := newCaptureScan()
+	if _, err := io.Copy(cs, transcript); err != nil {
+		return source.Facts{}, fmt.Errorf("claude: rescanning transcript copy: %w", err)
+	}
+	cs.finish()
+	return cs.sourceFacts(), nil
 }
 
 // captureSidecars copies the session's subagent sidecar files, if any.
@@ -165,6 +166,25 @@ func (c *captureScan) endLine() {
 	}
 	c.buf = c.buf[:0]
 	c.over = false
+}
+
+// sourceFacts maps the scan result onto source.Facts, minus the
+// transcript fingerprint (Capture adds it; a rescan keeps the recorded
+// one).
+func (c *captureScan) sourceFacts() source.Facts {
+	return source.Facts{
+		StartedAt:    c.facts.StartedAt,
+		LastActiveAt: c.facts.LastActiveAt,
+		Branch:       c.facts.Branch,
+		Counts: journal.SessionCounts{
+			User:      c.facts.UserCount,
+			Assistant: c.facts.AssistantCount,
+		},
+		// The open call's resolution: substantive = Claude replied at
+		// least once in the main transcript (sidecars excluded).
+		Substantive:      c.facts.AssistantCount >= 1,
+		EndedInterrupted: c.facts.EndedInterrupted,
+	}
 }
 
 // finish closes out an unterminated final line (M13's live-file case:

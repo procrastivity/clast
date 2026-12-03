@@ -5001,6 +5001,172 @@ func TestPlumbingRetro_SinceWidensWindow(t *testing.T) {
 	}
 }
 
+// TestRetro_DaysFlag_BothVerbs confirms `--days N` on both `plumbing
+// retro` and `retro` is a window of N days ending at <day> (--days 3 ==
+// --since -2d; --days 1 is exactly <day>), and that --days with --since,
+// or --days below 1, is a usage error (exit 2). The fixture has no
+// entry-bearing session, so `retro` needs no llm configuration. It also
+// confirms the derived session facts reach plumbing retro's --json.
+func TestRetro_DaysFlag_BothVerbs(t *testing.T) {
+	journalDir := t.TempDir()
+	env := []string{"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CACHE_HOME=" + t.TempDir()}
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	earlier := journal.SessionKey{Harness: "claude", NativeID: "earlier"}
+	writeCapturedOnlySession(t, journalDir, "2026-03-08", earlier, time.Date(2026, 3, 8, 9, 0, 0, 0, time.UTC), dev)
+	tooEarly := journal.SessionKey{Harness: "claude", NativeID: "too-early"}
+	writeCapturedOnlySession(t, journalDir, "2026-03-07", tooEarly, time.Date(2026, 3, 7, 9, 0, 0, 0, time.UTC), dev)
+
+	type payload struct {
+		WindowStart string `json:"window_start"`
+		Projects    []struct {
+			Sessions []struct {
+				SessionID string `json:"session_id"`
+				DurationS int64  `json:"duration_s"`
+				Subagents *int   `json:"subagents"`
+				Noise     *bool  `json:"noise"`
+			} `json:"sessions"`
+		} `json:"projects"`
+	}
+	for _, verb := range [][]string{{"plumbing", "retro"}, {"retro"}} {
+		name := strings.Join(verb, " ")
+		for _, c := range []struct {
+			days, wantStart string
+			wantIDs         []string
+		}{
+			{"3", "2026-03-08", []string{earlier.NativeID}},
+			{"1", "2026-03-10", nil},
+		} {
+			args := append(append([]string{}, verb...), "2026-03-10", "--days", c.days, "--json")
+			r := run(t, env, args...)
+			if r.exitCode != 0 {
+				t.Fatalf("%s --days %s: exit=%d, want 0; stderr=%q", name, c.days, r.exitCode, r.stderr)
+			}
+			var p payload
+			if err := json.Unmarshal([]byte(r.stdout), &p); err != nil {
+				t.Fatalf("%s --days %s stdout is not one JSON value: %v; stdout=%q", name, c.days, err, r.stdout)
+			}
+			if p.WindowStart != c.wantStart {
+				t.Errorf("%s --days %s: window_start = %q, want %q", name, c.days, p.WindowStart, c.wantStart)
+			}
+			var ids []string
+			for _, g := range p.Projects {
+				for _, s := range g.Sessions {
+					ids = append(ids, s.SessionID)
+					if s.DurationS != 1200 || s.Subagents == nil || *s.Subagents != 0 || s.Noise == nil || *s.Noise {
+						t.Errorf("%s: session %s facts = {duration_s:%d subagents:%v noise:%v}, want {1200 0 false}",
+							name, s.SessionID, s.DurationS, s.Subagents, s.Noise)
+					}
+				}
+			}
+			if fmt.Sprint(ids) != fmt.Sprint(c.wantIDs) {
+				t.Errorf("%s --days %s: sessions = %v, want %v", name, c.days, ids, c.wantIDs)
+			}
+		}
+
+		for _, bad := range [][]string{{"--days", "3", "--since", "-2d"}, {"--days", "0"}, {"--days=-2"}} {
+			args := append(append(append([]string{}, verb...), "2026-03-10"), bad...)
+			if r := run(t, env, args...); r.exitCode != 2 {
+				t.Errorf("%s %v: exit=%d, want 2 (usage); stderr=%q", name, bad, r.exitCode, r.stderr)
+			}
+		}
+	}
+}
+
+// TestRetro_Human_ProjectDaySession_BothVerbs confirms both retro verbs'
+// human document is project → day → session over a multi-day window: a
+// bold weekday label per day with a listed session, one bullet per
+// session ending in its short id comment, no Sessions/Summaries headings,
+// no run of blank lines — and that noise sessions (here one not
+// substantive, one dismissed) are not listed but counted in the footer,
+// while --json still carries them with noise: true. A single-day window
+// has no day labels and a singular footer. No session has an entry body,
+// so `retro` needs no llm configuration.
+func TestRetro_Human_ProjectDaySession_BothVerbs(t *testing.T) {
+	journalDir := t.TempDir()
+	env := []string{"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + t.TempDir(), "XDG_CACHE_HOME=" + t.TempDir()}
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+
+	first := journal.SessionKey{Harness: "claude", NativeID: "aaaaaaaa-first"}
+	writeCapturedOnlySession(t, journalDir, "2026-03-08", first, time.Date(2026, 3, 8, 12, 0, 0, 0, time.Local), dev)
+	second := journal.SessionKey{Harness: "claude", NativeID: "bbbbbbbb-second"}
+	writeCapturedOnlySession(t, journalDir, "2026-03-10", second, time.Date(2026, 3, 10, 12, 0, 0, 0, time.Local), dev)
+
+	quiet := journal.SessionKey{Harness: "claude", NativeID: "cccccccc-quiet"}
+	quietAt := time.Date(2026, 3, 10, 13, 0, 0, 0, time.Local)
+	if err := journal.WriteSession(journalDir, "2026-03-10", quiet, journal.Session{
+		Harness: quiet.Harness, SessionID: quiet.NativeID, Machine: "framework", Project: &dev, Branch: "main",
+		StartedAt: quietAt, LastActiveAt: quietAt.Add(time.Minute), CapturedAt: quietAt.Add(2 * time.Minute),
+		Counts: journal.SessionCounts{User: 1}, Substantive: false,
+		Transcript: journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "s-quiet"},
+	}); err != nil {
+		t.Fatalf("WriteSession: %v", err)
+	}
+	gone := journal.SessionKey{Harness: "claude", NativeID: "dddddddd-gone"}
+	writeCapturedOnlySession(t, journalDir, "2026-03-08", gone, time.Date(2026, 3, 8, 14, 0, 0, 0, time.Local), dev)
+	if err := journal.WriteCuration(journalDir, "2026-03-08", gone, journal.Curation{
+		State: journal.StateDismissed, At: time.Date(2026, 3, 8, 15, 0, 0, 0, time.Local), Machine: "framework",
+	}); err != nil {
+		t.Fatalf("WriteCuration: %v", err)
+	}
+
+	for _, verb := range [][]string{{"plumbing", "retro"}, {"retro"}} {
+		name := strings.Join(verb, " ")
+
+		r := run(t, env, append(append([]string{}, verb...), "2026-03-10", "--days", "3")...)
+		if r.exitCode != 0 {
+			t.Fatalf("%s --days 3: exit=%d, want 0; stderr=%q", name, r.exitCode, r.stderr)
+		}
+		want := "# Retro: 2026-03-08 to 2026-03-10\n\n## widget\n\n" +
+			"**Sun Mar 8**\n\n- (captured) <!-- claude-aaaaaaaa -->\n\n" +
+			"**Tue Mar 10**\n\n- (captured) <!-- claude-bbbbbbbb -->\n\n" +
+			"Not listed: 2 sessions with no real work (1 dismissed, 1 not substantive)\n"
+		if r.stdout != want {
+			t.Errorf("%s --days 3 stdout =\n%s\nwant\n%s", name, r.stdout, want)
+		}
+
+		single := run(t, env, append(append([]string{}, verb...), "2026-03-10")...)
+		if single.exitCode != 0 {
+			t.Fatalf("%s (single day): exit=%d, want 0; stderr=%q", name, single.exitCode, single.stderr)
+		}
+		want = "# Retro: 2026-03-10\n\n## widget\n\n- (captured) <!-- claude-bbbbbbbb -->\n\n" +
+			"Not listed: 1 session with no real work (1 not substantive)\n"
+		if single.stdout != want {
+			t.Errorf("%s (single day) stdout =\n%s\nwant\n%s", name, single.stdout, want)
+		}
+
+		js := run(t, env, append(append([]string{}, verb...), "2026-03-10", "--days", "3", "--json")...)
+		var payload struct {
+			Projects []struct {
+				Sessions []struct {
+					SessionID   string `json:"session_id"`
+					Noise       bool   `json:"noise"`
+					NoiseReason string `json:"noise_reason"`
+				} `json:"sessions"`
+			} `json:"projects"`
+		}
+		if err := json.Unmarshal([]byte(js.stdout), &payload); err != nil {
+			t.Fatalf("%s --json stdout is not one JSON value: %v; stdout=%q", name, err, js.stdout)
+		}
+		noise := map[string]string{}
+		for _, g := range payload.Projects {
+			for _, s := range g.Sessions {
+				if s.Noise {
+					noise[s.SessionID] = s.NoiseReason
+				}
+			}
+		}
+		if noise[quiet.NativeID] != "not substantive" || noise[gone.NativeID] != "dismissed" || len(noise) != 2 {
+			t.Errorf("%s --json noise sessions = %v, want quiet (not substantive) and gone (dismissed) still present", name, noise)
+		}
+	}
+}
+
 // TestPlumbingRetro_PerProjectGrouping_SessionsEntriesBreadcrumbs seeds
 // two projects, each with a curated session (state+title+entry body) and
 // a project-scoped breadcrumb, confirming the full per-project shape V8
@@ -5052,8 +5218,10 @@ func TestPlumbingRetro_PerProjectGrouping_SessionsEntriesBreadcrumbs(t *testing.
 				Title string `json:"title"`
 			} `json:"sessions"`
 			Entries []struct {
-				Title string `json:"title"`
-				Body  string `json:"body"`
+				Title     string `json:"title"`
+				Body      string `json:"body"`
+				DurationS int64  `json:"duration_s"`
+				Noise     *bool  `json:"noise"`
 			} `json:"entries"`
 			Breadcrumbs []struct {
 				Text string `json:"text"`
@@ -5076,6 +5244,9 @@ func TestPlumbingRetro_PerProjectGrouping_SessionsEntriesBreadcrumbs(t *testing.
 	if len(acme.Entries) != 1 || acme.Entries[0].Title != "acme's entry" {
 		t.Errorf("acme entries = %+v, want one titled %q", acme.Entries, "acme's entry")
 	}
+	if len(acme.Entries) == 1 && (acme.Entries[0].DurationS != 1200 || acme.Entries[0].Noise == nil || *acme.Entries[0].Noise) {
+		t.Errorf("acme entry facts = {duration_s:%d noise:%v}, want {1200 false}", acme.Entries[0].DurationS, acme.Entries[0].Noise)
+	}
 	if len(acme.Breadcrumbs) != 1 || acme.Breadcrumbs[0].Text != "acme crumb" {
 		t.Errorf("acme breadcrumbs = %+v, want one %q", acme.Breadcrumbs, "acme crumb")
 	}
@@ -5092,6 +5263,17 @@ func TestPlumbingRetro_PerProjectGrouping_SessionsEntriesBreadcrumbs(t *testing.
 	}
 	if !strings.Contains(human.stdout, "Global breadcrumbs") {
 		t.Errorf("stdout = %q, want a Global breadcrumbs section", human.stdout)
+	}
+	for _, want := range []string{
+		"- acme's entry <!-- claude-acme-01 -->\n  acme's entry body.\n",
+		"**Breadcrumbs**\n\n- " + time.Date(2026, 3, 10, 8, 30, 0, 0, time.UTC).Local().Format("15:04") + "  acme crumb\n",
+	} {
+		if !strings.Contains(human.stdout, want) {
+			t.Errorf("stdout = %q, want it to contain %q", human.stdout, want)
+		}
+	}
+	if strings.Contains(human.stdout, "###") || strings.Contains(human.stdout, "\n\n\n") {
+		t.Errorf("stdout = %q, want no ### headings and no run of blank lines", human.stdout)
 	}
 }
 
@@ -5489,7 +5671,7 @@ func writeCapturedOnlySession(t *testing.T, root, shard string, key journal.Sess
 // summary): exit 0, the stub sees exactly one request, the curated
 // session's entry carries the stub's canned completion as `summary`, and
 // the captured-only session lists with no summary at all. Human mode
-// prints a "Summaries" section carrying the same condensed text.
+// nests the same condensed text under the curated session's bullet.
 func TestRetro_JSON_HappyPath_AgainstStub(t *testing.T) {
 	journalDir := t.TempDir()
 	xdg := t.TempDir()
@@ -5559,8 +5741,16 @@ func TestRetro_JSON_HappyPath_AgainstStub(t *testing.T) {
 	if human.exitCode != 0 {
 		t.Fatalf("retro (human): exit=%d, want 0; stderr=%q", human.exitCode, human.stderr)
 	}
-	if !strings.Contains(human.stdout, "### Summaries") || !strings.Contains(human.stdout, "- Shipped: the retro cache") {
-		t.Errorf("retro (human) stdout = %q, want a Summaries section carrying the condensed text", human.stdout)
+	for _, want := range []string{
+		"- shipped the retro cache <!-- claude-curated- -->\n  - Shipped: the retro cache\n",
+		"- (captured) <!-- claude-captured -->\n",
+	} {
+		if !strings.Contains(human.stdout, want) {
+			t.Errorf("retro (human) stdout = %q, want it to contain %q (summary nested under its bullet)", human.stdout, want)
+		}
+	}
+	if strings.Contains(human.stdout, "###") || strings.Contains(human.stdout, "\n\n\n") {
+		t.Errorf("retro (human) stdout = %q, want no ### headings and no run of blank lines", human.stdout)
 	}
 }
 
