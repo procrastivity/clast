@@ -399,13 +399,12 @@ func TestSummarize_WithReporter_Succeeds(t *testing.T) {
 }
 
 // TestSummarize_LLMRequestFailure_WrapsAsRetroCode confirms a failed
-// request surfaces as retro.llm-request-failed (mirroring briefverb's own
-// TestSynthesize_LLMRequestFailure_WrapsAsBriefCode) — this code had no
-// test anywhere before llm-verbs/step-07's seal sweep, unlike brief's and
-// wake's own equivalents.
+// request is recorded per session as retro.llm-request-failed (mirroring
+// briefverb's own TestSynthesize_LLMRequestFailure_WrapsAsBriefCode)
+// and does not abort Summarize.
 func TestSummarize_LLMRequestFailure_WrapsAsRetroCode(t *testing.T) {
 	stub := llmtest.New(t, "unused")
-	stub.Fail(500, `{"error": "boom"}`)
+	stub.Fail(400, `{"error": "boom"}`)
 	t.Setenv("CLAST_LLM_API_KEY", "sk-test-key")
 
 	client, err := llm.NewClient(cfgWith(stub.URL(), "gpt-test"))
@@ -416,13 +415,17 @@ func TestSummarize_LLMRequestFailure_WrapsAsRetroCode(t *testing.T) {
 	day := journal.Day("2026-09-11")
 	result := oneEntryResult(day, "body")
 
-	_, _, err = retroverb.Summarize(context.Background(), result, client, t.TempDir(), false)
-	if err == nil {
-		t.Fatal("Summarize: want error, got nil")
+	summaries, stats, err := retroverb.Summarize(context.Background(), result, client, t.TempDir(), false)
+	if err != nil {
+		t.Fatalf("Summarize: %v, want the failure recorded in Stats.Failed", err)
 	}
+	if len(summaries) != 0 {
+		t.Errorf("summaries = %v, want none", summaries)
+	}
+	ferr := stats.Failed["claude-sess-01"]
 	var terr *clasterr.Error
-	if !errors.As(err, &terr) {
-		t.Fatalf("Summarize error is not a *clasterr.Error: %v (%T)", err, err)
+	if !errors.As(ferr, &terr) {
+		t.Fatalf("Failed error is not a *clasterr.Error: %v (%T)", ferr, ferr)
 	}
 	if terr.Code != "retro.llm-request-failed" {
 		t.Errorf("Code = %q, want %q", terr.Code, "retro.llm-request-failed")

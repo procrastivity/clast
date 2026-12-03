@@ -160,8 +160,40 @@ func (r *Reporter) Observer() llm.Observer {
 			r.phase = "receiving · " + strconv.Itoa(r.chars) + " chars"
 		case llm.PhaseDone:
 			r.phase = "done"
+		case llm.PhaseRetry:
+			// The next attempt streams its reply from the start.
+			r.chars = 0
+			r.phase = "retrying in " + RetryDelay(e.Delay) + " (" +
+				strconv.Itoa(e.Attempt) + "/" + strconv.Itoa(e.Attempts) + ")"
 		}
 	}
+}
+
+// RetryDelay renders a retry wait in whole seconds, rounded to the
+// nearest second with a floor of "1s". The status line and the --verbose
+// retry line share it, so both show the same wait.
+func RetryDelay(d time.Duration) string {
+	secs := max(int((d+time.Second/2)/time.Second), 1)
+	return strconv.Itoa(secs) + "s"
+}
+
+// Println writes line and a newline to the reporter's stream without
+// tearing the status line: it erases the status first and redraws it
+// after. With no status on screen it only writes the line. On a nil
+// Reporter it does nothing, so a caller with no reporter must write its
+// line itself.
+func (r *Reporter) Println(line string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.drawn {
+		_, _ = io.WriteString(r.w, eraseLine)
+		r.drawn = false
+	}
+	_, _ = io.WriteString(r.w, line+"\n")
+	r.draw()
 }
 
 // Clear erases the line, stops drawing, and resets the elapsed time. The

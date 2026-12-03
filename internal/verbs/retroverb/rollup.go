@@ -10,6 +10,7 @@ import (
 	"github.com/procrastivity/clast/internal/clasterr"
 	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/llm"
+	"github.com/procrastivity/clast/internal/progress"
 	"github.com/procrastivity/clast/internal/prompt"
 	"github.com/procrastivity/clast/internal/retrocache"
 )
@@ -35,8 +36,10 @@ const rollupCacheSubdir = "rollup"
 //
 // A completion in which neither section heading is found parses to the
 // zero Rollup with no error (the page renders without the two sections)
-// and is not cached, so the next run asks again. A request failure is a
-// retro.llm-request-failed error, as for a summary.
+// and is not cached, so the next run asks again. A request failure is
+// recorded in stats.RollupFailed (a retro.llm-request-failed error) and
+// returns the zero Rollup with no error, and is never cached. A cancel of
+// ctx still returns the error.
 func BuildRollup(ctx context.Context, d Digests, client *llm.Client, cacheDir string, refresh bool, stats RollupStats) (Rollup, RollupStats, error) {
 	if !hasDigestItems(d) {
 		return Rollup{}, stats, nil
@@ -57,10 +60,21 @@ func BuildRollup(ctx context.Context, d Digests, client *llm.Client, cacheDir st
 		}
 	}
 
-	text, err := client.Complete(ctx, rendered.System, rendered.User)
+	// One request, often the longest of the run: show its own status
+	// line with the call's phases, so the screen is never blank while it
+	// waits. A nil reporter (progress off) makes these no-ops.
+	rep := progress.FromContext(ctx)
+	rep.Status("rolling up the window")
+	defer rep.Clear()
+	text, err := client.Complete(withRetryLabel(ctx, "window pass", rep.Observer()), rendered.System, rendered.User)
 	if err != nil {
-		return Rollup{}, stats, clasterr.New("retro.llm-request-failed",
+		wrapped := clasterr.New("retro.llm-request-failed",
 			fmt.Sprintf("retro: rolling up the window: %v", err))
+		if isSkippable(ctx, wrapped) {
+			stats.RollupFailed = wrapped
+			return Rollup{}, stats, nil
+		}
+		return Rollup{}, stats, wrapped
 	}
 	stats.RollupRequests++
 

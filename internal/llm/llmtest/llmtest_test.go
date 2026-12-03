@@ -3,6 +3,7 @@ package llmtest_test
 import (
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -213,3 +214,70 @@ func eq(t *testing.T, want, got string) {
 		t.Fatalf("want %q, got %q", want, got)
 	}
 }
+
+func TestScriptPopsInOrderThenNormal(t *testing.T) {
+	s := llmtest.New(t, "canned")
+	s.Script(
+		llmtest.Reply{Status: 503, Body: "down", Header: http.Header{"Retry-After": {"2"}}},
+		llmtest.Reply{},
+	)
+	resp, body, err := post(t, http.DefaultClient, s.URL(), false)
+	noErr(t, err)
+	eq(t, "503", strings.Fields(resp.Status)[0])
+	eq(t, "down", body)
+	eq(t, "2", resp.Header.Get("Retry-After"))
+
+	_, body, err = post(t, http.DefaultClient, s.URL(), false)
+	noErr(t, err)
+	if !strings.Contains(body, `"content":"canned"`) {
+		t.Fatalf("zero Reply: %q lacks canned content", body)
+	}
+
+	// Queue empty: the stub's normal mode, here a Fail override.
+	s.Fail(500, "boom")
+	resp, body, err = post(t, http.DefaultClient, s.URL(), false)
+	noErr(t, err)
+	eq(t, "500", strings.Fields(resp.Status)[0])
+	eq(t, "boom", body)
+	eq(t, "3", itoa(len(s.Requests())))
+}
+
+func TestScriptBodyOnlyIsStatus200(t *testing.T) {
+	s := llmtest.New(t, "canned")
+	s.Script(llmtest.Reply{Body: "raw"})
+	resp, body, err := post(t, http.DefaultClient, s.URL(), false)
+	noErr(t, err)
+	eq(t, "200", strings.Fields(resp.Status)[0])
+	eq(t, "raw", body)
+}
+
+func TestScriptDelay(t *testing.T) {
+	s := llmtest.New(t, "canned")
+	s.Script(llmtest.Reply{Delay: 80 * time.Millisecond})
+	start := time.Now()
+	_, body, err := post(t, http.DefaultClient, s.URL(), false)
+	noErr(t, err)
+	if d := time.Since(start); d < 70*time.Millisecond {
+		t.Fatalf("took %v, want at least 80ms", d)
+	}
+	if !strings.Contains(body, `"content":"canned"`) {
+		t.Fatalf("%q lacks canned content", body)
+	}
+}
+
+func TestScriptReset(t *testing.T) {
+	s := llmtest.New(t, "canned")
+	s.Script(llmtest.Reply{Reset: true})
+	c := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	if _, _, err := post(t, c, s.URL(), false); err == nil {
+		t.Fatal("reset reply: got nil error, want a transport error")
+	}
+	_, body, err := post(t, c, s.URL(), false)
+	noErr(t, err)
+	if !strings.Contains(body, `"content":"canned"`) {
+		t.Fatalf("%q lacks canned content", body)
+	}
+	eq(t, "2", itoa(len(s.Requests())))
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

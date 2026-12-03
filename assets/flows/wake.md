@@ -103,8 +103,9 @@ Auto mode processes the entire working set from §1 without pausing for
   working set for a later interactive pass.
 - At or above the threshold, accept the draft automatically through
   `clast plumbing curate <session>` (§4's Accept path), with no retry
-  loop — a draft that fails to generate is skipped, not retried, since
-  there is no reviewer to ask.
+  loop — a draft that fails to generate is skipped, not redrafted, since
+  there is no reviewer to ask. (The verb form's LLM client still retries
+  a transient endpoint failure before the draft counts as failed.)
 - Close with the same §7 summary, plus a count of drafts skipped for
   being under the length threshold.
 

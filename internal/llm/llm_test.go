@@ -12,11 +12,14 @@ import (
 	"github.com/procrastivity/clast/internal/llm/llmtest"
 )
 
+// cfgWith builds a config with retries off, so the tests that check one
+// failing attempt do not wait out a backoff. retry_test.go builds its own.
 func cfgWith(baseURL, model string) config.Config {
 	return config.Config{
 		"llm": map[string]any{
 			"base_url": baseURL,
 			"model":    model,
+			"retries":  0,
 		},
 	}
 }

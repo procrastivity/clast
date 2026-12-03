@@ -80,6 +80,38 @@ type Server struct {
 	// slept between SSE writes.
 	delayFirst   time.Duration
 	delayBetween time.Duration
+
+	// script is the queue of one-shot replies Script set; each request
+	// pops the head.
+	script []Reply
+}
+
+// Reply is one scripted answer for Script. The zero Reply is the stub's
+// normal canned answer.
+type Reply struct {
+	// Status is the HTTP status. Zero with an empty Body means the normal
+	// canned answer; zero with a Body means 200.
+	Status int
+	// Body is written verbatim. It bypasses the canned-completion JSON.
+	Body string
+	// Header is added to the response headers.
+	Header http.Header
+	// Delay is slept before the response headers, in place of the delay
+	// SetDelay set for this one request. It stops early when the client
+	// goes away.
+	Delay time.Duration
+	// Reset hijacks the connection and closes it with no response, after
+	// Delay. Status, Body and Header are ignored.
+	Reset bool
+}
+
+// Script queues replies. Each request takes the next one, in order. When
+// the queue is empty, the stub answers in its normal mode. A second
+// Script call appends. Captured requests still record every attempt.
+func (s *Server) Script(replies ...Reply) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.script = append(s.script, replies...)
 }
 
 // New starts a stub that answers every /chat/completions request with a
@@ -236,6 +268,12 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	streamSet, streamChunks := s.streamSet, s.streamChunks
 	streamRawSet, streamLines := s.streamRawSet, s.streamLines
 	delayFirst, delayBetween := s.delayFirst, s.delayBetween
+	var reply Reply
+	scripted := false
+	if len(s.script) > 0 {
+		reply, s.script = s.script[0], s.script[1:]
+		scripted = true
+	}
 	s.mu.Unlock()
 
 	if r.URL.Path != "/chat/completions" {
@@ -243,8 +281,34 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if scripted {
+		delayFirst = reply.Delay
+	}
 	if !sleepCtx(r, delayFirst) {
 		return
+	}
+
+	if scripted && reply.Reset {
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			_ = conn.Close()
+		}
+		return
+	}
+	if scripted {
+		for k, vs := range reply.Header {
+			for _, v := range vs {
+				w.Header().Add(k, v)
+			}
+		}
+		if reply.Status != 0 || reply.Body != "" {
+			status := reply.Status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, reply.Body)
+			return
+		}
 	}
 
 	if req.Stream && (streamSet || streamRawSet) {
