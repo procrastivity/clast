@@ -473,3 +473,27 @@ func TestSummaryPromptData_JSONRoundTripSmoke(t *testing.T) {
 		t.Fatalf("requests = %s, want [system, user] messages", b)
 	}
 }
+
+// TestSummarize_UnregisteredGroup_PromptNamesIt confirms an unregistered
+// cwd group's display slug ("<basename> (unregistered)") reaches the
+// retro-summary prompt as the project, not "(no project)".
+func TestSummarize_UnregisteredGroup_PromptNamesIt(t *testing.T) {
+	stub := llmtest.New(t, "- Shipped: the fix")
+	t.Setenv("CLAST_LLM_API_KEY", "sk-test-key")
+	client, err := llm.NewClient(cfgWith(stub.URL(), "gpt-test"))
+	if err != nil {
+		t.Fatalf("llm.NewClient: %v", err)
+	}
+
+	result := oneEntryResult(journal.Day("2026-09-11"), "body")
+	result.Groups[0].Slug = "clast (unregistered)"
+	result.Groups[0].Cwd = "/home/me/Code/clast"
+
+	if _, _, err := retroverb.Summarize(context.Background(), result, client, t.TempDir(), false); err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+	user := stub.Requests()[0].Messages[1].Content
+	if !strings.Contains(user, "clast (unregistered)") || strings.Contains(user, "(no project)") {
+		t.Errorf("prompt does not name the unregistered group:\n%s", user)
+	}
+}

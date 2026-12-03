@@ -279,6 +279,9 @@ func TestRunBackfillsProjectAfterRegistration(t *testing.T) {
 	if before.Project != nil {
 		t.Fatalf("unregistered clone resolved a project: %+v", before.Project)
 	}
+	if before.Cwd != repo {
+		t.Errorf("unresolved capture cwd = %q, want %q", before.Cwd, repo)
+	}
 
 	// The user runs `clast init`; sweep 2 backfills both sessions.
 	registerClone(t, root, "demo", repo)
@@ -302,6 +305,9 @@ func TestRunBackfillsProjectAfterRegistration(t *testing.T) {
 	if s.Project == nil || s.Project.Slug != "demo" || s.Project.Path != repo || s.Project.Clone == "" {
 		t.Fatalf("backfilled project: %+v", s.Project)
 	}
+	if s.Cwd != repo {
+		t.Errorf("backfilled cwd = %q, want %q", s.Cwd, repo)
+	}
 	if s.Worktree != "" {
 		t.Errorf("main worktree named: %q", s.Worktree)
 	}
@@ -324,6 +330,53 @@ func TestRunBackfillsProjectAfterRegistration(t *testing.T) {
 	}
 	if after := treeHash(t, root); after != stable {
 		t.Error("third sweep changed journal bytes")
+	}
+}
+
+// A session captured before session.json carried a cwd, whose clone is
+// still unregistered, gets the cwd written once — silently, with no
+// Captured row — and the next sweep is byte-stable.
+func TestRunBackfillsCwdForStillUnregisteredSession(t *testing.T) {
+	repo := gitRepo(t)
+	home, root := writeHomeAt(t, repo), t.TempDir()
+	d := deps(t, home, root)
+
+	if _, _, _, err := Run(context.Background(), d); err != nil {
+		t.Fatal(err)
+	}
+	liveKey := journal.SessionKey{Harness: "claude", NativeID: liveID}
+	legacy, ok, err := journal.ReadSession(root, "2026-09-01", liveKey)
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	// Simulate a pre-field capture: strip the cwd.
+	legacy.Cwd = ""
+	if err := journal.WriteSession(root, "2026-09-01", liveKey, legacy); err != nil {
+		t.Fatal(err)
+	}
+
+	captured, diags, _, err := Run(context.Background(), d)
+	if err != nil || len(diags) != 0 || len(captured) != 0 {
+		t.Fatalf("cwd backfill sweep: captured=%v diags=%v err=%v", captured, diags, err)
+	}
+	s, ok, err := journal.ReadSession(root, "2026-09-01", liveKey)
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	if s.Cwd != repo || s.Project != nil {
+		t.Fatalf("cwd backfill: cwd=%q project=%+v", s.Cwd, s.Project)
+	}
+	if !s.CapturedAt.Equal(legacy.CapturedAt) || s.Transcript != legacy.Transcript {
+		t.Errorf("cwd backfill changed capture facts: %+v vs %+v", s, legacy)
+	}
+
+	stable := treeHash(t, root)
+	captured, diags, _, err = Run(context.Background(), d)
+	if err != nil || len(diags) != 0 || len(captured) != 0 {
+		t.Fatalf("follow-up sweep: captured=%v diags=%v err=%v", captured, diags, err)
+	}
+	if after := treeHash(t, root); after != stable {
+		t.Error("follow-up sweep changed journal bytes")
 	}
 }
 

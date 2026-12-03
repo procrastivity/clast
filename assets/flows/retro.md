@@ -12,11 +12,15 @@ optionally name a different day: `clast plumbing retro <day> --json`,
 where `<day>` is the V5 day grammar (`YYYY-MM-DD`, `today`, `yesterday`,
 `-Nd`). `--since <duration>` widens the single day into a window ending
 at `<day>` (never `all` — the window is always anchored to a fixed day).
-The payload groups, per project (alphabetical by slug, the no-project
-bucket first): that project's sessions with state and title, the entry
+The payload groups, per project (registered projects alphabetical by
+slug, then unregistered groups, then the no-project bucket last): that
+project's sessions with state and title, the entry
 body for every session that has one, and the project's breadcrumbs in
 the window; a `global_breadcrumbs` list sits outside every group for
-breadcrumbs naming no project.
+breadcrumbs naming no project. A session with no registered project but
+a recorded working directory groups as `<basename> (unregistered)` — the
+full path in place of the basename when two directories share one — so
+an unregistered clone still reads as its own project.
 
 ## §2 — Summarize each entry
 
@@ -40,8 +44,9 @@ Attach each §2 summary to its session, within its project's group,
 alongside that session's listing from the `sessions` list (state, title)
 — so a project's section carries both its plain session activity and,
 for the curated ones, a condensed summary in place of the full entry
-body. Preserve the payload's own ordering: groups alphabetical by
-project slug, global breadcrumbs reported separately from every group.
+body. Preserve the payload's own ordering: registered groups alphabetical
+by project slug, then unregistered groups, then the no-project bucket,
+global breadcrumbs reported separately from every group.
 
 ## §4 — Render the document
 

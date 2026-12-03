@@ -70,14 +70,20 @@ type Session struct {
 	SessionID     string          `json:"session_id"`
 	Machine       string          `json:"machine"`
 	Project       *SessionProject `json:"project,omitempty"`
-	Worktree      string          `json:"worktree"`
-	Branch        string          `json:"branch"`
-	StartedAt     time.Time       `json:"started_at"`
-	LastActiveAt  time.Time       `json:"last_active_at"`
-	CapturedAt    time.Time       `json:"captured_at"`
-	SourcePath    string          `json:"source_path"`
-	Counts        SessionCounts   `json:"counts"`
-	Substantive   bool            `json:"substantive"`
+	// Cwd is the working directory correlation found for the session,
+	// recorded whether or not the registry resolved it to a project. It
+	// is what lets retro group, and doctor name, a project-less session
+	// whose clone was never registered on this machine. Additive
+	// (omitempty): absent means no cwd evidence, or pre-dates the field.
+	Cwd          string        `json:"cwd,omitempty"`
+	Worktree     string        `json:"worktree"`
+	Branch       string        `json:"branch"`
+	StartedAt    time.Time     `json:"started_at"`
+	LastActiveAt time.Time     `json:"last_active_at"`
+	CapturedAt   time.Time     `json:"captured_at"`
+	SourcePath   string        `json:"source_path"`
+	Counts       SessionCounts `json:"counts"`
+	Substantive  bool          `json:"substantive"`
 	// Incomplete records that the committed transcript was flagged by
 	// the source's own completeness check at capture time — a faithful
 	// but provably partial read of the recorded revision (a mid-turn
