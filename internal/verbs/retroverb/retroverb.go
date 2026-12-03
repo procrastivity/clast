@@ -299,8 +299,9 @@ const unprojectedSlug = "-"
 // Fold implements flows/retro.md §3: attach each session's summary
 // (produced by Summarize, keyed by DirName) to its own EntryRow, within
 // its project's group, preserving retroplumbing.Result's own ordering
-// untouched (groups alphabetical by slug, no-project bucket first;
-// global breadcrumbs reported separately) — Fold only ever attaches, it
+// untouched (registered projects alphabetical by slug, then unregistered
+// cwd groups, then the no-project bucket last; global breadcrumbs
+// reported separately) — Fold only ever attaches, it
 // never reorders or re-groups.
 func Fold(result retroplumbing.Result, summaries map[string]string) Document {
 	groups := make([]FoldedGroup, len(result.Groups))

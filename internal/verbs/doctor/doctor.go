@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/procrastivity/clast/internal/config"
 	"github.com/procrastivity/clast/internal/iostreams"
 	"github.com/procrastivity/clast/internal/journal"
+	"github.com/procrastivity/clast/internal/query"
 	"github.com/procrastivity/clast/internal/surface"
 )
 
@@ -58,6 +60,11 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 				}
 				findings = append(findings, fs...)
 			}
+			fs, err := unregisteredFindings(cfg, journalRoot)
+			if err != nil {
+				return err
+			}
+			findings = append(findings, fs...)
 
 			if flags.JSON {
 				out := findings
@@ -96,6 +103,30 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 	}
 	surface.Annotate(cmd, surface.Plumbing)
 	return cmd
+}
+
+// unregisteredFindings runs checks.UnregisteredCwdFindings over this
+// machine's sessions in the default recent window: the since config key
+// (query.ConfiguredSince, the same default wake, brief and sessions use),
+// bucketed by the day_cutoff config key.
+func unregisteredFindings(cfg config.Config, journalRoot string) ([]checks.Finding, error) {
+	machine, err := journal.Hostname()
+	if err != nil {
+		return nil, err
+	}
+	cutoff, err := journal.ConfiguredCutoff(cfg)
+	if err != nil {
+		return nil, err
+	}
+	defaultSince, err := query.ConfiguredSince(cfg)
+	if err != nil {
+		return nil, err
+	}
+	since, err := query.ResolveSince("", defaultSince, cutoff, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return checks.UnregisteredCwdFindings(journalRoot, machine, since, cutoff)
 }
 
 // findingsError signals doctor's exit posture — 0 with no failing

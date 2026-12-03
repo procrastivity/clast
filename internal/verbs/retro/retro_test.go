@@ -47,11 +47,13 @@ func TestRun_DefaultDay_SingleDayWindow(t *testing.T) {
 	inDay := journal.SessionKey{Harness: "claude", NativeID: "in-day"}
 	dayBefore := journal.SessionKey{Harness: "claude", NativeID: "day-before"}
 
-	fx.Captured("2026-09-11", inDay,
+	fx.Captured(
+		"2026-09-11", inDay,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 	).WithProject("2026-09-11", inDay, project("widget", "c1", "dev", "/dev"))
-	fx.Captured("2026-09-10", dayBefore,
+	fx.Captured(
+		"2026-09-10", dayBefore,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithProject("2026-09-10", dayBefore, project("widget", "c1", "dev", "/dev"))
@@ -78,13 +80,15 @@ func TestRun_DefaultDay_SingleDayWindow(t *testing.T) {
 func TestRun_ExplicitDay_ResolvesThatDayOnly(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "s1"}
-	fx.Captured("2026-09-05", key,
+	fx.Captured(
+		"2026-09-05", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-05T09:00:00-05:00"),
 	).WithProject("2026-09-05", key, project("widget", "c1", "dev", "/dev"))
 	// Noise on a different day, must not appear.
 	other := journal.SessionKey{Harness: "claude", NativeID: "other-day"}
-	fx.Captured("2026-09-06", other,
+	fx.Captured(
+		"2026-09-06", other,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-06T09:00:00-05:00"),
 	).WithProject("2026-09-06", other, project("widget", "c1", "dev", "/dev"))
@@ -111,19 +115,23 @@ func TestRun_SinceWidensToWindow(t *testing.T) {
 	onDay := journal.SessionKey{Harness: "claude", NativeID: "on-day"}
 	afterDay := journal.SessionKey{Harness: "claude", NativeID: "after-day"}
 
-	fx.Captured("2026-09-07", tooOld,
+	fx.Captured(
+		"2026-09-07", tooOld,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-07T09:00:00-05:00"),
 	).WithProject("2026-09-07", tooOld, project("widget", "c1", "dev", "/dev"))
-	fx.Captured("2026-09-08", inWindowEarly,
+	fx.Captured(
+		"2026-09-08", inWindowEarly,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-08T09:00:00-05:00"),
 	).WithProject("2026-09-08", inWindowEarly, project("widget", "c1", "dev", "/dev"))
-	fx.Captured("2026-09-10", onDay,
+	fx.Captured(
+		"2026-09-10", onDay,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "c"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithProject("2026-09-10", onDay, project("widget", "c1", "dev", "/dev"))
-	fx.Captured("2026-09-11", afterDay,
+	fx.Captured(
+		"2026-09-11", afterDay,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "d"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 	).WithProject("2026-09-11", afterDay, project("widget", "c1", "dev", "/dev"))
@@ -162,14 +170,16 @@ func TestRun_GroupsPerProject_SessionsEntriesBreadcrumbs(t *testing.T) {
 	day := journal.Day("2026-09-11")
 
 	widgetKey := journal.SessionKey{Harness: "claude", NativeID: "widget-01"}
-	fx.Curated("2026-09-11", widgetKey,
+	fx.Curated(
+		"2026-09-11", widgetKey,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"), mustParseTime(t, "2026-09-11T10:00:00-05:00"),
 		"framework", "widget's entry",
 	).WithProject("2026-09-11", widgetKey, project("widget", "c1", "dev", "/dev"))
 
 	acmeKey := journal.SessionKey{Harness: "claude", NativeID: "acme-01"}
-	fx.Curated("2026-09-11", acmeKey,
+	fx.Curated(
+		"2026-09-11", acmeKey,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-11T11:00:00-05:00"), mustParseTime(t, "2026-09-11T12:00:00-05:00"),
 		"framework", "acme's entry",
@@ -219,7 +229,8 @@ func TestRun_UnprojectedSessions_OwnBucket(t *testing.T) {
 	fx := journaltest.New(t)
 	day := journal.Day("2026-09-11")
 	key := journal.SessionKey{Harness: "claude", NativeID: "no-project"}
-	fx.Captured("2026-09-11", key,
+	fx.Captured(
+		"2026-09-11", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 	)
@@ -341,5 +352,130 @@ func TestRun_EmptyDay_NoSessionsNoBreadcrumbs(t *testing.T) {
 	}
 	if len(result.GlobalBreadcrumbs) != 0 {
 		t.Errorf("GlobalBreadcrumbs = %+v, want none", result.GlobalBreadcrumbs)
+	}
+}
+
+// withCwd sets shard/key's session.json Cwd — the working directory
+// capture records whether or not the registry resolved a project.
+func withCwd(t *testing.T, root, shard string, key journal.SessionKey, cwd string) {
+	t.Helper()
+	sess, ok, err := journal.ReadSession(root, shard, key)
+	if err != nil || !ok {
+		t.Fatalf("ReadSession(%s/%s): ok=%v err=%v", shard, key.DirName(), ok, err)
+	}
+	sess.Cwd = cwd
+	if err := journal.WriteSession(root, shard, key, sess); err != nil {
+		t.Fatalf("WriteSession(%s/%s): %v", shard, key.DirName(), err)
+	}
+}
+
+// TestRun_UnregisteredCwd_BasenameCollision confirms two different cwds
+// sharing a basename stay two groups, each named by its full cwd, and
+// that a project-less session with no cwd still lands in the "-" bucket.
+func TestRun_UnregisteredCwd_BasenameCollision(t *testing.T) {
+	fx := journaltest.New(t)
+	day := journal.Day("2026-09-11")
+	fp := journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"}
+
+	a := journal.SessionKey{Harness: "claude", NativeID: "clast-a"}
+	b := journal.SessionKey{Harness: "claude", NativeID: "clast-b"}
+	none := journal.SessionKey{Harness: "claude", NativeID: "no-cwd"}
+	fx.Captured("2026-09-11", a, fp, mustParseTime(t, "2026-09-11T09:00:00-05:00"))
+	fx.Captured("2026-09-11", b, fp, mustParseTime(t, "2026-09-11T10:00:00-05:00"))
+	fx.Captured("2026-09-11", none, fp, mustParseTime(t, "2026-09-11T11:00:00-05:00"))
+	withCwd(t, fx.Root(), "2026-09-11", a, "/home/me/Code/clast")
+	withCwd(t, fx.Root(), "2026-09-11", b, "/home/me/work/clast")
+
+	result, err := retro.Run(fx.Root(), day, day, mustCutoff(t, "04:00"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var got []string
+	for _, g := range result.Groups {
+		got = append(got, g.Slug)
+	}
+	want := []string{
+		"/home/me/Code/clast (unregistered)",
+		"/home/me/work/clast (unregistered)",
+		"-",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("Groups = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Groups = %v, want %v", got, want)
+		}
+	}
+	if result.Groups[2].Cwd != "" || len(result.Groups[2].Sessions) != 1 || result.Groups[2].Sessions[0].Item.Key != none {
+		t.Errorf("no-project group = %+v, want only %s with no Cwd", result.Groups[2], none.DirName())
+	}
+}
+
+// TestRun_UnregisteredCwd_SameCwdSharesGroup confirms sessions in one cwd
+// (trailing slash or not) share a single "<basename> (unregistered)"
+// group carrying that cwd.
+func TestRun_UnregisteredCwd_SameCwdSharesGroup(t *testing.T) {
+	fx := journaltest.New(t)
+	day := journal.Day("2026-09-11")
+	fp := journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"}
+
+	a := journal.SessionKey{Harness: "claude", NativeID: "a"}
+	b := journal.SessionKey{Harness: "claude", NativeID: "b"}
+	fx.Captured("2026-09-11", a, fp, mustParseTime(t, "2026-09-11T09:00:00-05:00"))
+	fx.Captured("2026-09-11", b, fp, mustParseTime(t, "2026-09-11T10:00:00-05:00"))
+	withCwd(t, fx.Root(), "2026-09-11", a, "/home/me/Code/clast")
+	withCwd(t, fx.Root(), "2026-09-11", b, "/home/me/Code/clast/")
+
+	result, err := retro.Run(fx.Root(), day, day, mustCutoff(t, "04:00"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(result.Groups) != 1 {
+		t.Fatalf("Groups = %+v, want 1", result.Groups)
+	}
+	g := result.Groups[0]
+	if g.Slug != "clast (unregistered)" || g.Cwd != "/home/me/Code/clast" || len(g.Sessions) != 2 {
+		t.Errorf("group = {Slug:%q Cwd:%q Sessions:%d}, want {clast (unregistered) /home/me/Code/clast 2}", g.Slug, g.Cwd, len(g.Sessions))
+	}
+}
+
+// TestRun_GroupOrder_RegisteredUnregisteredUnprojected confirms groups
+// order registered projects first (alphabetical), then unregistered cwd
+// groups (alphabetical), then the "-" no-project bucket last.
+func TestRun_GroupOrder_RegisteredUnregisteredUnprojected(t *testing.T) {
+	fx := journaltest.New(t)
+	day := journal.Day("2026-09-11")
+	fp := journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"}
+	at := mustParseTime(t, "2026-09-11T09:00:00-05:00")
+
+	keys := map[string]journal.SessionKey{}
+	for _, id := range []string{"widget", "acme", "zeta-cwd", "alpha-cwd", "none"} {
+		keys[id] = journal.SessionKey{Harness: "claude", NativeID: id}
+		fx.Captured("2026-09-11", keys[id], fp, at)
+	}
+	fx.WithProject("2026-09-11", keys["widget"], project("widget", "c1", "dev", "/dev"))
+	fx.WithProject("2026-09-11", keys["acme"], project("acme", "c2", "dev", "/acme"))
+	withCwd(t, fx.Root(), "2026-09-11", keys["zeta-cwd"], "/src/zeta")
+	withCwd(t, fx.Root(), "2026-09-11", keys["alpha-cwd"], "/src/alpha")
+	// A registered session keeps its project group even with a cwd set.
+	withCwd(t, fx.Root(), "2026-09-11", keys["widget"], "/dev")
+
+	result, err := retro.Run(fx.Root(), day, day, mustCutoff(t, "04:00"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var got []string
+	for _, g := range result.Groups {
+		got = append(got, g.Slug)
+	}
+	want := []string{"acme", "widget", "alpha (unregistered)", "zeta (unregistered)", "-"}
+	if len(got) != len(want) {
+		t.Fatalf("Groups = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Groups = %v, want %v", got, want)
+		}
 	}
 }

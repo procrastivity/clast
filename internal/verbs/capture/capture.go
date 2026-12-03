@@ -287,6 +287,7 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 
 	session := journal.Session{
 		Machine:      machine,
+		Cwd:          dir,
 		Worktree:     "",
 		Branch:       facts.Branch,
 		StartedAt:    facts.StartedAt,
@@ -351,10 +352,23 @@ func backfillProject(ctx context.Context, deps Deps, src source.Source, d source
 	if err != nil {
 		// Still unregistered, vanished, or not a git repo — the same
 		// projectless-not-uncaptured posture as the fresh-capture path.
+		// The cwd is still worth recording: a session captured before
+		// the field existed gets it once, silently (nothing a user acts
+		// on changed, so V13's no-output-when-nothing-to-do holds), and
+		// every later sweep finds it equal and writes nothing.
+		if prior.Session.Cwd == dir {
+			return nil, diags, nil
+		}
+		session := prior.Session
+		session.Cwd = dir
+		if err := journal.WriteSession(deps.Root, prior.Shard, key, session); err != nil {
+			return nil, diags, err
+		}
 		return nil, diags, nil
 	}
 
 	session := prior.Session
+	session.Cwd = dir
 	session.Project = &journal.SessionProject{
 		ID:    cc.Project.ID,
 		Slug:  cc.Project.Slug,

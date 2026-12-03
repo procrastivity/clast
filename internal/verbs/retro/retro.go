@@ -8,6 +8,7 @@
 package retro
 
 import (
+	"path/filepath"
 	"sort"
 
 	"github.com/procrastivity/clast/internal/entry"
@@ -20,6 +21,12 @@ import (
 // distinctly from any real slug — wake's own convention (V8/V20),
 // reused here rather than invented afresh.
 const unprojectedKey = "-"
+
+// unregisteredSuffix marks a group of project-less sessions that share a
+// working directory (journal.Session.Cwd): a clone this machine never
+// registered. The group's Slug reads "<basename of cwd> (unregistered)"
+// — never a valid registry slug, so it cannot collide with one.
+const unregisteredSuffix = " (unregistered)"
 
 // SessionRow is one of the window's sessions: state and, when curated,
 // its entry's title (v8: "the day's sessions with state and titles"). A
@@ -49,8 +56,17 @@ type EntryRow struct {
 // unprojectedKey for the no-project bucket; command.go renders that as
 // "" (no project) on the way out, the same "" convention brief's own
 // CurrentWorkspace already uses for "no value".
+//
+// A project-less session that recorded a cwd groups by that cwd instead,
+// in an unregistered group: Cwd is the full working directory, and Slug
+// is its display name, "<basename> (unregistered)" — or "<cwd>
+// (unregistered)" when two cwds in the window share a basename, so two
+// different clones never merge into one group. Downstream consumers
+// (retroverb, analyzeverb) render Slug as-is, so the display name is the
+// slug rather than a second field every consumer must learn.
 type ProjectGroup struct {
 	Slug        string
+	Cwd         string
 	Sessions    []SessionRow
 	Entries     []EntryRow
 	Breadcrumbs []journal.BreadcrumbEntry
@@ -72,8 +88,9 @@ type Result struct {
 	// is).
 	WindowStart journal.Day
 	// Groups is every project with activity in the window (a session, or
-	// a breadcrumb naming it), ordered alphabetically by slug — the
-	// no-project bucket sorts first ("-" < any letter/digit). Finding:
+	// a breadcrumb naming it): registered projects first, alphabetically
+	// by slug; then unregistered (cwd-keyed) groups, alphabetically by
+	// their display slug; then the no-project bucket last. Finding:
 	// unlike wake's own "most-recently-active project first", retro has
 	// no natural recency to sort a breadcrumb-only group against a
 	// session-bearing one on equal footing, so alphabetical is the
@@ -155,15 +172,67 @@ func gatherBreadcrumbs(root string, windowStart, day journal.Day, cutoff journal
 	}
 }
 
-// projectKey is a session's grouping key: its frozen project's slug, or
-// unprojectedKey when it has none — wake's own projectKey, repeated here
+// groupKind orders the three kinds of group: registered projects,
+// then unregistered cwds, then the no-project bucket.
+type groupKind int
+
+const (
+	kindRegistered groupKind = iota
+	kindUnregistered
+	kindUnprojected
+)
+
+// groupKey identifies one group internally: a registered slug, a full
+// cwd (unregistered), or the no-project bucket. Keeping the kind apart
+// from the name means a cwd can never collide with a slug.
+type groupKey struct {
+	kind groupKind
+	name string
+}
+
+// projectKey is a session's grouping key: its frozen project's slug; or,
+// with no project, its recorded cwd (an unregistered clone); or the
+// no-project bucket when it has neither (a session captured before Cwd
+// was recorded). The slug half is wake's own projectKey, repeated here
 // (no verb package imports another verb's package in this codebase; see
 // brief.go's workspaceKey for the same recurring duplication).
-func projectKey(it journal.WalkItem) string {
-	if it.Session.Project == nil {
-		return unprojectedKey
+func projectKey(it journal.WalkItem) groupKey {
+	if it.Session.Project != nil {
+		return groupKey{kind: kindRegistered, name: it.Session.Project.Slug}
 	}
-	return it.Session.Project.Slug
+	if it.Session.Cwd != "" {
+		return groupKey{kind: kindUnregistered, name: filepath.Clean(it.Session.Cwd)}
+	}
+	return groupKey{kind: kindUnprojected}
+}
+
+// groupSlugs maps every key to its group's Slug: the registered slug
+// itself, unprojectedKey for the no-project bucket, and for an
+// unregistered cwd "<basename> (unregistered)" — or the full cwd in
+// place of the basename when another cwd in the window shares it.
+func groupSlugs(keys []groupKey) map[groupKey]string {
+	baseCount := map[string]int{}
+	for _, k := range keys {
+		if k.kind == kindUnregistered {
+			baseCount[filepath.Base(k.name)]++
+		}
+	}
+	slugs := make(map[groupKey]string, len(keys))
+	for _, k := range keys {
+		switch k.kind {
+		case kindRegistered:
+			slugs[k] = k.name
+		case kindUnregistered:
+			name := filepath.Base(k.name)
+			if baseCount[name] > 1 {
+				name = k.name
+			}
+			slugs[k] = name + unregisteredSuffix
+		default:
+			slugs[k] = unprojectedKey
+		}
+	}
+	return slugs
 }
 
 // buildGroups assembles every ProjectGroup: sessions and entries from
@@ -180,8 +249,8 @@ func buildGroups(root string, windowed []journal.WalkItem, crumbs []journal.Brea
 		entries     []EntryRow
 		breadcrumbs []journal.BreadcrumbEntry
 	}
-	byKey := map[string]*building{}
-	ensure := func(key string) *building {
+	byKey := map[groupKey]*building{}
+	ensure := func(key groupKey) *building {
 		g, ok := byKey[key]
 		if !ok {
 			g = &building{}
@@ -214,20 +283,33 @@ func buildGroups(root string, windowed []journal.WalkItem, crumbs []journal.Brea
 		if c.Slug == nil {
 			continue // global; gathered separately by globalBreadcrumbs.
 		}
-		g := ensure(*c.Slug)
+		g := ensure(groupKey{kind: kindRegistered, name: *c.Slug})
 		g.breadcrumbs = append(g.breadcrumbs, c)
 	}
 
-	keys := make([]string, 0, len(byKey))
+	keys := make([]groupKey, 0, len(byKey))
 	for k := range byKey {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	slugs := groupSlugs(keys)
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].kind != keys[j].kind {
+			return keys[i].kind < keys[j].kind
+		}
+		if slugs[keys[i]] != slugs[keys[j]] {
+			return slugs[keys[i]] < slugs[keys[j]]
+		}
+		return keys[i].name < keys[j].name
+	})
 
 	groups := make([]ProjectGroup, 0, len(keys))
 	for _, k := range keys {
 		g := byKey[k]
-		groups = append(groups, ProjectGroup{Slug: k, Sessions: g.sessions, Entries: g.entries, Breadcrumbs: g.breadcrumbs})
+		pg := ProjectGroup{Slug: slugs[k], Sessions: g.sessions, Entries: g.entries, Breadcrumbs: g.breadcrumbs}
+		if k.kind == kindUnregistered {
+			pg.Cwd = k.name
+		}
+		groups = append(groups, pg)
 	}
 	return groups
 }

@@ -1231,6 +1231,57 @@ func TestDoctor_TextMode_StateLine(t *testing.T) {
 	}
 }
 
+// TestDoctor_UnregisteredCwd_NamesClastInit seeds this machine's recent
+// project-less sessions — one in a clone that still exists, one whose cwd
+// is gone — and confirms doctor reports the total and an advisory
+// `clast init` hint for the existing directory only, still exiting 0.
+func TestDoctor_UnregisteredCwd_NamesClastInit(t *testing.T) {
+	machine, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	clone := t.TempDir()
+	gone := filepath.Join(t.TempDir(), "deleted-clone")
+	now := time.Now()
+	for i, cwd := range []string{clone, gone} {
+		key := journal.SessionKey{Harness: "claude", NativeID: fmt.Sprintf("unregistered-%d", i)}
+		sess := journal.Session{
+			Machine:      machine,
+			Cwd:          cwd,
+			StartedAt:    now,
+			LastActiveAt: now,
+			CapturedAt:   now,
+			Transcript:   journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: key.NativeID},
+		}
+		if err := journal.WriteSession(root, now.Format("2006-01-02"), key, sess); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := []string{"CLAST_JOURNAL_DIR=" + root}
+
+	r := run(t, env, "doctor")
+	if r.exitCode != 0 {
+		t.Fatalf("doctor: exit=%d, want 0 (advisory findings); stdout=%q stderr=%q", r.exitCode, r.stdout, r.stderr)
+	}
+	for _, want := range []string{
+		"advisory.unregistered-sessions: found: 2 session(s) on " + machine,
+		"advisory.unregistered-cwd: found: 1 session(s) in " + clone + " have no project; run `clast init` in " + clone,
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("doctor stdout = %q, want it to contain %q", r.stdout, want)
+		}
+	}
+	if strings.Contains(r.stdout, gone) {
+		t.Errorf("doctor stdout = %q, want no hint for the vanished cwd %s", r.stdout, gone)
+	}
+
+	codes, exit := doctorFindings(t, env)
+	if exit != 0 || !containsString(codes, "advisory.unregistered-sessions") || !containsString(codes, "advisory.unregistered-cwd") {
+		t.Fatalf("doctor --json: codes=%v exit=%d, want both unregistered codes and exit 0", codes, exit)
+	}
+}
+
 // doctorFindings runs `doctor --json` and returns its findings' codes plus
 // the run's exit code — the shape every install-drift e2e case below
 // checks against.
