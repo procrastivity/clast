@@ -118,6 +118,7 @@ func TestNilReceiver(t *testing.T) {
 	r.Status("x")
 	r.Phase("x")
 	r.Observer()(llm.Event{Phase: llm.PhaseStart})
+	r.Println("x")
 	r.Clear()
 	r.Stop()
 	if FromContext(context.Background()) != nil {
@@ -151,6 +152,10 @@ func TestDrawPhasesAndElapsed(t *testing.T) {
 		{llm.Event{Phase: llm.PhaseThinking, Text: "hm"}, "thinking"},
 		{llm.Event{Phase: llm.PhaseDelta, Text: "abc"}, "receiving · 3 chars"},
 		{llm.Event{Phase: llm.PhaseDone}, "done"},
+		{llm.Event{Phase: llm.PhaseRetry, Attempt: 2, Attempts: 3, Delay: 4 * time.Second}, "retrying in 4s (2/3)"},
+		{llm.Event{Phase: llm.PhaseRetry, Attempt: 3, Attempts: 3, Delay: 4500 * time.Millisecond}, "retrying in 5s (3/3)"},
+		{llm.Event{Phase: llm.PhaseRetry, Attempt: 2, Attempts: 3, Delay: 500 * time.Millisecond}, "retrying in 1s (2/3)"},
+		{llm.Event{Phase: llm.PhaseRetry, Attempt: 2, Attempts: 3, Delay: 0}, "retrying in 1s (2/3)"},
 	}
 	for i, c := range cases {
 		clk.Advance(2 * time.Second)
@@ -266,6 +271,18 @@ func TestDeltaCountsRunes(t *testing.T) {
 	obs(llm.Event{Phase: llm.PhaseDelta, Text: "cdé"})
 	if out := redraw(r, buf); !strings.Contains(out, "receiving · 5 chars") {
 		t.Errorf("got %q, want 5 chars", out)
+	}
+}
+
+func TestRetryResetsDeltaCount(t *testing.T) {
+	r, buf, _ := newTest(t)
+	r.Status("x")
+	obs := r.Observer()
+	obs(llm.Event{Phase: llm.PhaseDelta, Text: "abcdef"})
+	obs(llm.Event{Phase: llm.PhaseRetry, Attempt: 2, Attempts: 3, Delay: time.Second})
+	obs(llm.Event{Phase: llm.PhaseDelta, Text: "ab"})
+	if out := redraw(r, buf); !strings.Contains(out, "receiving · 2 chars") {
+		t.Errorf("got %q, want 2 chars", out)
 	}
 }
 
@@ -390,5 +407,40 @@ func TestObserverConcurrent(t *testing.T) {
 	defer r.mu.Unlock()
 	if r.chars != 1600 {
 		t.Errorf("chars = %d, want 1600", r.chars)
+	}
+}
+
+func TestPrintlnKeepsStatusLine(t *testing.T) {
+	r, buf, _ := newTest(t)
+	r.Status("summarizing")
+	buf.Reset()
+	r.Println("retro: retrying")
+	out := buf.String()
+	if !strings.HasPrefix(out, eraseLine+"retro: retrying\n") {
+		t.Errorf("got %q, want the status erased, then the line", out)
+	}
+	if rest := strings.TrimPrefix(out, eraseLine+"retro: retrying\n"); !strings.HasPrefix(rest, eraseLine) || !strings.Contains(rest, "summarizing") {
+		t.Errorf("got %q after the line, want the status redrawn", rest)
+	}
+}
+
+func TestPrintlnWithoutStatusWritesLineOnly(t *testing.T) {
+	r, buf, _ := newTest(t)
+	r.Println("plain")
+	if got := buf.String(); got != "plain\n" {
+		t.Errorf("got %q, want only the line", got)
+	}
+}
+
+func TestRetryDelay(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0:                       "1s",
+		939 * time.Millisecond:  "1s",
+		1600 * time.Millisecond: "2s",
+		4 * time.Second:         "4s",
+	} {
+		if got := RetryDelay(d); got != want {
+			t.Errorf("RetryDelay(%v) = %q, want %q", d, got, want)
+		}
 	}
 }

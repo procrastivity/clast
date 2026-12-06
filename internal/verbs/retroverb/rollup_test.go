@@ -87,7 +87,7 @@ func TestBuildRollup_PromptFromDigests(t *testing.T) {
 	if !reflect.DeepEqual(r, want) {
 		t.Errorf("rollup = %#v, want %#v", r, want)
 	}
-	if stats != (retroverb.RollupStats{DigestSkipped: 3, RollupRequests: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{DigestSkipped: 3, RollupRequests: 1})) {
 		t.Errorf("stats = %+v, want the digest stats kept plus 1 rollup request", stats)
 	}
 
@@ -140,7 +140,7 @@ func TestBuildRollup_SecondRunCacheHit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildRollup (second): %v", err)
 	}
-	if stats != (retroverb.RollupStats{RollupHits: 1}) {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{RollupHits: 1})) {
 		t.Errorf("second stats = %+v, want 1 hit, 0 requests", stats)
 	}
 	if !reflect.DeepEqual(first, second) {
@@ -184,7 +184,7 @@ func TestBuildRollup_Refresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildRollup (refresh): %v", err)
 	}
-	if stats != (retroverb.RollupStats{RollupRequests: 1}) || len(stub.Requests()) != 2 {
+	if !reflect.DeepEqual(stats, (retroverb.RollupStats{RollupRequests: 1})) || len(stub.Requests()) != 2 {
 		t.Errorf("refresh stats = %+v, requests = %d, want 1 new request", stats, len(stub.Requests()))
 	}
 	if want := (retroverb.Rollup{Glance: []string{"**widget:** refreshed."}}); !reflect.DeepEqual(r, want) {
@@ -211,7 +211,7 @@ func TestBuildRollup_NoWorkItems_NoCall(t *testing.T) {
 		"reviews only": {Reviews: rollupDigests().Reviews},
 	} {
 		r, stats, err := retroverb.BuildRollup(context.Background(), d, client, t.TempDir(), false, retroverb.RollupStats{})
-		if err != nil || !reflect.DeepEqual(r, retroverb.Rollup{}) || stats != (retroverb.RollupStats{}) {
+		if err != nil || !reflect.DeepEqual(r, retroverb.Rollup{}) || !reflect.DeepEqual(stats, (retroverb.RollupStats{})) {
 			t.Errorf("%s: rollup = %#v, stats = %+v, err = %v, want zero values", name, r, stats, err)
 		}
 	}
@@ -242,18 +242,27 @@ func TestBuildRollup_Garbage_EmptyNotCached(t *testing.T) {
 	}
 }
 
-// TestBuildRollup_RequestFailure confirms a failed request is a
-// retro.llm-request-failed error.
+// TestBuildRollup_RequestFailure confirms a failed request is recorded
+// as a retro.llm-request-failed error in the stats, with the zero Rollup
+// and no cache entry, and is not an error of BuildRollup itself.
 func TestBuildRollup_RequestFailure(t *testing.T) {
 	stub, client := rollupClient(t, rollupAnswer)
-	stub.Fail(500, "boom")
-	_, _, err := retroverb.BuildRollup(context.Background(), rollupDigests(), client, t.TempDir(), false, retroverb.RollupStats{})
-	if err == nil || !strings.Contains(err.Error(), "rolling up the window") {
-		t.Fatalf("err = %v, want the roll-up request failure", err)
+	stub.Fail(400, "boom")
+	cacheDir := t.TempDir()
+	r, stats, err := retroverb.BuildRollup(context.Background(), rollupDigests(), client, cacheDir, false, retroverb.RollupStats{})
+	if err != nil {
+		t.Fatalf("BuildRollup: %v, want the failure in stats", err)
+	}
+	if !reflect.DeepEqual(r, retroverb.Rollup{}) {
+		t.Errorf("rollup = %+v, want zero", r)
 	}
 	var terr *clasterr.Error
-	if !errors.As(err, &terr) || terr.Code != "retro.llm-request-failed" {
-		t.Errorf("err = %v (%T), want clasterr code retro.llm-request-failed", err, err)
+	if !errors.As(stats.RollupFailed, &terr) || terr.Code != "retro.llm-request-failed" ||
+		!strings.Contains(terr.Message, "rolling up the window") {
+		t.Errorf("RollupFailed = %v, want retro.llm-request-failed for the window pass", stats.RollupFailed)
+	}
+	if files, _ := filepath.Glob(filepath.Join(cacheDir, "rollup", "*")); len(files) != 0 {
+		t.Errorf("cache files = %v, want none for a failure", files)
 	}
 }
 

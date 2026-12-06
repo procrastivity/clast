@@ -56,6 +56,23 @@ type Rollup struct {
 type RollupStats struct {
 	DigestHits, DigestRequests, DigestSkipped int
 	RollupHits, RollupRequests                int
+
+	// DigestFailed lists the days whose digest request failed, in
+	// document order. Each day shows its card items instead.
+	DigestFailed []DigestFailure
+	// RollupFailed is the window pass's error when its request failed
+	// (the page then has no At a glance and no Carry-over), else nil.
+	RollupFailed error
+}
+
+// DigestFailure is one day digest whose LLM request failed.
+type DigestFailure struct {
+	GroupKey string
+	Slug     string
+	Day      journal.Day
+	Err      error
+
+	index int // the day's position in Digests.Days, for ordering
 }
 
 // Digests is level 1's whole output for a window: every (project, day)

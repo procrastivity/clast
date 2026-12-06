@@ -94,7 +94,7 @@ func BuildDigests(ctx context.Context, doc Document, mode AgentSessions, client 
 	for _, g := range doc.Groups {
 		entries := make([]FoldedEntry, 0, len(g.Entries))
 		for _, e := range g.Entries {
-			if e.Noise() || e.Summary == "" || judgedNoise(e.Card) {
+			if e.Noise() || (e.Summary == "" && !e.SummaryFailed) || judgedNoise(e.Card) {
 				continue
 			}
 			if mode == AgentSessionsHide && e.Card.Driver == DriverAgent {
@@ -146,16 +146,18 @@ func BuildDigests(ctx context.Context, doc Document, mode AgentSessions, client 
 		return out, stats, nil
 	}
 
-	// The same bounded worker pool Summarize uses: the first failure
-	// cancels the rest and is the one reported. Each job writes only its
-	// own out.Days slot, so the order is the document's.
+	// The same bounded worker pool Summarize uses. A failed LLM request
+	// gives that day its card items (cardItems) and goes in
+	// stats.DigestFailed; the first other error, or a cancel of the parent
+	// context, cancels the rest and is the one reported. Each job writes
+	// only its own out.Days slot, so the order is the document's.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	rep := progress.FromContext(ctx)
 	defer rep.Clear()
 	total := len(jobs)
-	rep.Status(digestStatusLabel(0, total))
+	rep.Status(digestStatusLabel(0, total, 0))
 
 	var (
 		mu       sync.Mutex
@@ -170,9 +172,15 @@ func BuildDigests(ctx context.Context, doc Document, mode AgentSessions, client 
 			defer wg.Done()
 			for j := range next {
 				d := out.Days[j.day]
-				items, hit, err := digestDay(ctx, j.name, d.Day, j.cards, client, cacheDir, refresh)
+				jobCtx := withRetryLabel(ctx, j.name+" "+string(d.Day))
+				items, hit, err := digestDay(jobCtx, j.name, d.Day, j.cards, client, cacheDir, refresh)
 				mu.Lock()
 				switch {
+				case err != nil && isSkippable(ctx, err):
+					out.Days[j.day].Items = cardItems(j.cards)
+					stats.DigestFailed = append(stats.DigestFailed, DigestFailure{
+						GroupKey: d.GroupKey, Slug: d.Slug, Day: d.Day, Err: err, index: j.day,
+					})
 				case err != nil:
 					if firstErr == nil {
 						firstErr = err
@@ -185,9 +193,9 @@ func BuildDigests(ctx context.Context, doc Document, mode AgentSessions, client 
 					out.Days[j.day].Items = items
 					stats.DigestRequests++
 				}
-				if err == nil {
+				if err == nil || isSkippable(ctx, err) {
 					done++
-					rep.Status(digestStatusLabel(done, total))
+					rep.Status(digestStatusLabel(done, total, len(stats.DigestFailed)))
 				}
 				mu.Unlock()
 			}
@@ -210,12 +218,17 @@ dispatch:
 	if err := ctx.Err(); err != nil {
 		return Digests{}, stats, err
 	}
+	sort.Slice(stats.DigestFailed, func(i, j int) bool { return stats.DigestFailed[i].index < stats.DigestFailed[j].index })
 	return out, stats, nil
 }
 
 // digestStatusLabel renders BuildDigests' status line text.
-func digestStatusLabel(done, total int) string {
-	return fmt.Sprintf("digesting days %d/%d", done, total)
+func digestStatusLabel(done, total, failed int) string {
+	label := fmt.Sprintf("digesting days %d/%d", done, total)
+	if failed > 0 {
+		label += fmt.Sprintf(" · %d failed", failed)
+	}
+	return label
 }
 
 // cardOf maps a folded entry onto its digest card. An empty structured

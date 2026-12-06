@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptrace"
 	"sync"
+	"time"
 )
 
 // Phase names one point in the life of a Complete call.
@@ -18,6 +19,7 @@ const (
 	PhaseThinking                 // one streamed reasoning chunk (SSE only)
 	PhaseDelta                    // one streamed content chunk (SSE only)
 	PhaseDone                     // reply fully read and parsed
+	PhaseRetry                    // an attempt failed with a transient error; Complete waits Delay, then tries again
 )
 
 // String returns the phase's short lowercase name.
@@ -37,6 +39,8 @@ func (p Phase) String() string {
 		return "delta"
 	case PhaseDone:
 		return "done"
+	case PhaseRetry:
+		return "retry"
 	default:
 		return "unknown"
 	}
@@ -46,12 +50,20 @@ func (p Phase) String() string {
 type Event struct {
 	Phase Phase
 	Text  string // the chunk, for PhaseThinking and PhaseDelta; "" otherwise
+
+	// The fields below are set for PhaseRetry only.
+	Attempt  int           // the attempt about to start, 2 for the first retry
+	Attempts int           // the most attempts this call makes (1 + llm.retries)
+	Delay    time.Duration // the wait before that attempt
+	Err      error         // the transient error that ended the previous attempt
 }
 
 // Observer receives the lifecycle events of a Complete call. Contract:
 // PhaseStart comes first; PhaseDone comes last and only on success (an
 // error ends the call with no PhaseDone); PhaseFirstByte comes before any
-// PhaseThinking or PhaseDelta; PhaseConnected may repeat. Calls to one
+// PhaseThinking or PhaseDelta; PhaseConnected may repeat. PhaseStart comes
+// once per Complete call. Between two attempts, PhaseRetry comes once, and
+// the next attempt reports PhaseConnected onward again. Calls to one
 // Observer for one Complete never overlap, but an Observer shared across
 // concurrent Complete calls must do its own locking.
 type Observer func(Event)

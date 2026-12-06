@@ -3230,10 +3230,12 @@ func TestSeal_V34CodesEndToEnd(t *testing.T) {
 			"", "brief.llm-request-failed", 1,
 		},
 		{
-			"retro.llm-request-failed",
+			// A failed request skips that session; retro writes the rest and
+			// exits 1 with retro.llm-partial.
+			"retro.llm-partial",
 			[]string{"retro", string(llmCodesDay), "--json"},
 			[]string{"CLAST_JOURNAL_DIR=" + llmCodesJournal, "XDG_CONFIG_HOME=" + xdgFailingStub, "CLAST_LLM_API_KEY=sk-test-key"},
-			"", "retro.llm-request-failed", 1,
+			"", "retro.llm-partial", 1,
 		},
 		{"refusal.modified-harness-target", []string{"install", "claude-code", "--json"}, modifiedEnv, "", "refusal.modified-harness-target", 3},
 		{"not-found.harness-not-installed", []string{"uninstall", "claude-code", "--json"}, neverInstalledEnv, "", "not-found.harness-not-installed", 1},
@@ -5511,7 +5513,9 @@ func writeLLMConfig(t *testing.T, xdg, baseURL, model string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	content := fmt.Sprintf("llm:\n  base_url: %q\n  model: %q\n", baseURL, model)
+	// retries: 0 keeps a failing-stub case fast: the llm package's own
+	// tests cover retries and backoff.
+	content := fmt.Sprintf("llm:\n  base_url: %q\n  model: %q\n  retries: 0\n", baseURL, model)
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -6100,6 +6104,122 @@ func TestRetro_Cache_HitOnSecondRun_RefreshOnThird(t *testing.T) {
 	}
 }
 
+// TestRetro_FailedSession_SkipsReportsAndExitsOne drives `clast retro`
+// against a stub that fails every request for one session (HTTP 400, never
+// retried). The other session renders, the failed one shows its title and
+// "(summary failed)", the footer says to rerun, and the run exits 1 with
+// retro.llm-partial after the whole document is on stdout. --json carries
+// summary_failed and a failures array. After the endpoint recovers, a rerun
+// exits 0 and asks only for the failed session.
+func TestRetro_FailedSession_SkipsReportsAndExitsOne(t *testing.T) {
+	journalDir := t.TempDir()
+	xdg := t.TempDir()
+	cacheHome := t.TempDir()
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	const day = "2026-04-05"
+	writeBriefEntry(t, journalDir, day, journal.SessionKey{Harness: "claude", NativeID: "good-01"},
+		time.Date(2026, 4, 5, 9, 0, 0, 0, time.UTC), dev, "steady work")
+	writeBriefEntry(t, journalDir, day, journal.SessionKey{Harness: "claude", NativeID: "bad-01"},
+		time.Date(2026, 4, 5, 10, 0, 0, 0, time.UTC), dev, "doomed work")
+
+	var mu sync.Mutex
+	failing := true
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		requests++
+		fail := failing && strings.Contains(string(body), "doomed work")
+		mu.Unlock()
+		if fail {
+			http.Error(w, "boom", http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"- Shipped: it"}}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	writeLLMConfig(t, xdg, srv.URL, "gpt-test")
+	env := []string{
+		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + cacheHome,
+		"CLAST_LLM_API_KEY=sk-test-key",
+	}
+
+	r := run(t, env, "retro", day)
+	if r.exitCode != 1 {
+		t.Fatalf("retro (one failure): exit=%d, want 1; stderr=%q", r.exitCode, r.stderr)
+	}
+	for _, want := range []string{
+		"- steady work <!-- claude-good-01 -->\n  - Shipped: it\n",
+		"- doomed work (summary failed) <!-- claude-bad-01 -->\n",
+		"_1 LLM request failed (1 session summary). Rerun to fill it in._\n",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("retro stdout = %q, want it to contain %q", r.stdout, want)
+		}
+	}
+	if lines := strings.Split(strings.TrimSuffix(r.stderr, "\n"), "\n"); len(lines) != 2 ||
+		!strings.HasPrefix(lines[0], "retro: summarizing session ") ||
+		!strings.HasPrefix(lines[1], "clast: retro: 1 LLM request failed") {
+		t.Errorf("retro stderr = %q, want the failed session's error line, then the retro.llm-partial line", r.stderr)
+	}
+
+	j := run(t, env, "retro", day, "--json")
+	if j.exitCode != 1 {
+		t.Fatalf("retro --json (one failure): exit=%d, want 1; stderr=%q", j.exitCode, j.stderr)
+	}
+	if got := parseErrorEnvelope(t, j.stderr).Error.Code; got != "retro.llm-partial" {
+		t.Errorf("error code = %q, want retro.llm-partial", got)
+	}
+	var payload struct {
+		Projects []struct {
+			Entries []struct {
+				SessionID     string `json:"session_id"`
+				SummaryFailed bool   `json:"summary_failed"`
+			} `json:"entries"`
+		} `json:"projects"`
+		Failures []struct {
+			Kind  string `json:"kind"`
+			ID    string `json:"id"`
+			Error string `json:"error"`
+		} `json:"failures"`
+	}
+	if err := json.Unmarshal([]byte(j.stdout), &payload); err != nil {
+		t.Fatalf("retro --json stdout is not one JSON value: %v; stdout=%q", err, j.stdout)
+	}
+	failed := map[string]bool{}
+	for _, e := range payload.Projects[0].Entries {
+		failed[e.SessionID] = e.SummaryFailed
+	}
+	if len(failed) != 2 || failed["bad-01"] != true || failed["good-01"] != false {
+		t.Errorf("summary_failed by session = %v, want only bad-01", failed)
+	}
+	if len(payload.Failures) != 1 || payload.Failures[0].Kind != "summary" || payload.Failures[0].ID != "claude-bad-01" || payload.Failures[0].Error == "" {
+		t.Errorf("failures = %+v, want one summary failure for claude-bad-01", payload.Failures)
+	}
+
+	// The endpoint recovers: the rerun asks only for the failed session.
+	mu.Lock()
+	failing = false
+	before := requests
+	mu.Unlock()
+	ok := run(t, env, "retro", day)
+	if ok.exitCode != 0 {
+		t.Fatalf("retro (rerun): exit=%d, want 0; stderr=%q", ok.exitCode, ok.stderr)
+	}
+	mu.Lock()
+	made := requests - before
+	mu.Unlock()
+	if made != 1 {
+		t.Errorf("rerun made %d requests, want 1 (the failed session only)", made)
+	}
+	if strings.Contains(ok.stdout, "summary failed") || strings.Contains(ok.stdout, "LLM request") {
+		t.Errorf("rerun stdout = %q, want no failure text", ok.stdout)
+	}
+}
+
 // --- `clast retro --rollup` (retro-rollup step-08) ---
 
 // rollupStub is an OpenAI-compatible /chat/completions stub that answers
@@ -6169,6 +6289,13 @@ func (s *rollupStub) count(kind string) int {
 // the window pass with fixed sections.
 func rollupFixture(t *testing.T) ([]string, *rollupStub) {
 	t.Helper()
+	return rollupFixtureFailing(t, "")
+}
+
+// rollupFixtureFailing is rollupFixture with the stub answering HTTP 500
+// to every request of kind failKind ("" fails none).
+func rollupFixtureFailing(t *testing.T, failKind string) ([]string, *rollupStub) {
+	t.Helper()
 	journalDir := t.TempDir()
 	xdg := t.TempDir()
 	cacheHome := t.TempDir()
@@ -6192,6 +6319,9 @@ func rollupFixture(t *testing.T) ([]string, *rollupStub) {
 		"cache build": "Driver: agent\nKind: work\n**Retro cache:** built it.",
 	}
 	stub := newRollupStub(t, func(kind, user string) (string, bool) {
+		if kind == failKind {
+			return "", false
+		}
 		switch kind {
 		case "summary":
 			for title, card := range cards {
@@ -6209,6 +6339,85 @@ func rollupFixture(t *testing.T) ([]string, *rollupStub) {
 		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + cacheHome,
 		"CLAST_LLM_API_KEY=sk-test-key",
 	}, stub
+}
+
+// TestRetro_Rollup_FailedWindowPass_RendersPageWithoutSummaryAndExitsOne
+// fails the window request (HTTP 500, retries: 0). The page renders with
+// no At a glance or Carry-over, the footer names the window pass, and the
+// run exits 1 with retro.llm-partial.
+func TestRetro_Rollup_FailedWindowPass_RendersPageWithoutSummaryAndExitsOne(t *testing.T) {
+	env, stub := rollupFixtureFailing(t, "rollup")
+
+	r := run(t, env, "retro", "2026-04-03", "--days", "3", "--rollup")
+	if r.exitCode != 1 {
+		t.Fatalf("exit=%d, want 1; stderr=%q", r.exitCode, r.stderr)
+	}
+	// First the failed item and its error, then the retro.llm-partial line.
+	if lines := strings.Split(strings.TrimSuffix(r.stderr, "\n"), "\n"); len(lines) != 2 ||
+		!strings.HasPrefix(lines[0], "retro: rolling up the window: llm: ") ||
+		!strings.HasPrefix(lines[1], "clast: retro: 1 LLM request failed;") {
+		t.Errorf("stderr = %q, want the window-pass error line, then the retro.llm-partial line", r.stderr)
+	}
+	for _, want := range []string{
+		"# Retro: 2026-04-01 to 2026-04-03\n",
+		"## widget\n",
+		"- **#12:** fixed the cutoff bug. <!-- claude-w1aaaaaa -->\n",
+		"_1 LLM request failed (window pass). Rerun to fill it in._\n",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("stdout = %q, want it to contain %q", r.stdout, want)
+		}
+	}
+	for _, bad := range []string{"At a glance", "Carry-over"} {
+		if strings.Contains(r.stdout, bad) {
+			t.Errorf("stdout = %q, want no %q", r.stdout, bad)
+		}
+	}
+	if n := stub.count("rollup"); n != 1 {
+		t.Errorf("window requests = %d, want 1", n)
+	}
+}
+
+// TestRetro_Verbose_PrintsRetryLine scripts one 503 with Retry-After: 0
+// and llm.retries: 1. With --verbose the retry shows as one stderr line;
+// progress is off off a terminal, so this is the plain-writer path. The
+// run succeeds and leaves no failure.
+func TestRetro_Verbose_PrintsRetryLine(t *testing.T) {
+	journalDir := t.TempDir()
+	xdg := t.TempDir()
+	cacheHome := t.TempDir()
+	if err := journal.WriteProject(journalDir, "widget", journal.Project{ID: "p-widget", Slug: "widget"}); err != nil {
+		t.Fatalf("WriteProject: %v", err)
+	}
+	dev := journal.SessionProject{ID: "p-widget", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	writeBriefEntry(t, journalDir, "2026-04-05", journal.SessionKey{Harness: "claude", NativeID: "good-01"},
+		time.Date(2026, 4, 5, 9, 0, 0, 0, time.UTC), dev, "steady work")
+
+	stub := llmtest.New(t, "- Shipped: it")
+	stub.Script(llmtest.Reply{Status: 503, Body: "x", Header: http.Header{"Retry-After": {"0"}}})
+	cfgPath := filepath.Join(xdg, "clast", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fmt.Sprintf("llm:\n  base_url: %q\n  model: \"gpt-test\"\n  retries: 1\n", stub.URL())
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{
+		"CLAST_JOURNAL_DIR=" + journalDir, "XDG_CONFIG_HOME=" + xdg, "XDG_CACHE_HOME=" + cacheHome,
+		"CLAST_LLM_API_KEY=sk-test-key",
+	}
+
+	r := run(t, env, "retro", "2026-04-05", "--verbose")
+	if r.exitCode != 0 {
+		t.Fatalf("exit=%d, want 0; stderr=%q", r.exitCode, r.stderr)
+	}
+	if want := "retro: retrying session claude-good-01, attempt 2/2 in 1s: "; !strings.Contains(r.stderr, want) {
+		t.Errorf("stderr = %q, want a retry line starting %q", r.stderr, want)
+	}
+	if strings.Contains(r.stdout, "LLM request") || !strings.Contains(r.stdout, "- Shipped: it") {
+		t.Errorf("stdout = %q, want the summary and no failure footer", r.stdout)
+	}
 }
 
 // TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached drives `clast retro

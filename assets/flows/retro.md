@@ -67,6 +67,12 @@ The summary is a card in the shape the system prompt gives: a `Driver:`
 line, a `Kind:` line, a bold-lead headline, and zero to two `Open:`
 lines.
 
+*Non-normative (verb form):* one failed LLM request does not end the
+run. The verb retries first. When the request still fails, it skips
+that session and goes on. §3 then shows the session's title with
+`(summary failed)`. The verb never caches a failure, so a rerun asks
+only for the failed items.
+
 **Decision:** a session with no entry body (an uncurated session in the
 window's `sessions` list) is listed by state in §3, but produces no
 summary here — there is nothing curated to condense. A noise session
@@ -113,6 +119,11 @@ Render the document in this shape, as this flow's output:
 - When any session was noise, one footer line: `Not listed: N sessions
   with no real work (<count> <reason>, …)`, reasons in the order
   dismissed, not substantive, interrupted, judged noise.
+- When any LLM request failed (verb form), one last line counts the
+  failures by kind and says to rerun: `_2 LLM requests failed
+  (1 session summary, 1 day digest). Rerun to fill them in._`
+  The verb then exits 1 (`retro.llm-partial`) after it writes the whole
+  document. With `--json`, a `failures` array lists them.
 - One blank line between blocks, never more.
 
 Link the references in the rendered text from the sessions' `refs` (§1),
@@ -229,3 +240,8 @@ this level.
 prompt, so a closed day is not sent again when a later, wider window
 contains it. The window pass is cached under `…/retro/rollup/` and runs
 again only when the window or a digest changes.
+
+*Non-normative (verb form):* a failed day digest shows one bullet per
+card, with a failed session's title as its text. A failed window pass
+leaves out At a glance and Carry-over. The verb never caches either
+failure. The failure footer comes last, as in §4.

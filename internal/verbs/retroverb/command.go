@@ -3,6 +3,7 @@ package retroverb
 import (
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -69,7 +70,14 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"digests, its reviews in a table, and for a window of several days an \"At a glance\" " +
 			"section and a \"Carry-over\" section; with --json it adds rollup, digests and reviews. " +
 			"MR, PR and issue references (!N, #N) become Markdown links when the session's transcript " +
-			"holds exactly one matching forge URL (session.json refs); any other reference stays plain text.",
+			"holds exactly one matching forge URL (session.json refs); any other reference stays plain text. " +
+			"One failed LLM request does not end the run. The endpoint is retried first; when it still fails, " +
+			"that session shows its title and \"(summary failed)\", a failed day digest shows its cards, and " +
+			"a failed window pass leaves out \"At a glance\" and \"Carry-over\". Everything else renders, a " +
+			"last line counts the failures and says to rerun, and the exit code is 1 (retro.llm-partial). " +
+			"Failures are never cached, so a rerun asks only for the failed items. --json adds " +
+			"\"summary_failed\": true to a failed entry and a \"failures\" array (kind, id, project, day, " +
+			"error). --verbose prints one stderr line per retry.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())
@@ -138,6 +146,20 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				defer rep.Stop()
 
 				llmCtx = progress.WithReporter(ctx, rep)
+				if flags.Verbose {
+					// A live status line shares stderr, so the reporter
+					// writes the line. Without one, write it directly.
+					var logMu sync.Mutex
+					llmCtx = WithRetryLog(llmCtx, func(line string) {
+						if rep != nil {
+							rep.Println(line)
+							return
+						}
+						logMu.Lock()
+						defer logMu.Unlock()
+						_, _ = fmt.Fprintln(streams.Err, line)
+					})
+				}
 				summaries, stats, err = Summarize(llmCtx, result, client, cacheDir, refresh)
 				if err != nil {
 					return err
@@ -145,7 +167,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			}
 
 			// §3 — fold summaries into the document.
-			doc := Fold(result, summaries)
+			doc := FoldWithFailures(result, summaries, stats.Failed)
 
 			// --rollup: level 1 (day digests), then level 2 (the window
 			// pass) unless the window is a single day. No card, no
@@ -167,15 +189,20 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				}
 			}
 
+			failures := Failures(doc, stats, rollupStatsOf(ro))
 			if flags.Verbose {
 				total := 0
 				for _, g := range doc.Groups {
 					total += len(g.Sessions)
 				}
+				failed := ""
+				if n := len(stats.Failed); n > 0 {
+					failed = fmt.Sprintf(", %d failed", n)
+				}
 				if _, err := fmt.Fprintf(
 					streams.Err,
-					"retro: %s to %s, %d project(s), %d session(s), %d summary/summaries (%d cache hit(s), %d request(s))\n",
-					doc.WindowStart, doc.Day, len(doc.Groups), total, len(summaries), stats.CacheHits, stats.Requests,
+					"retro: %s to %s, %d project(s), %d session(s), %d summary/summaries (%d cache hit(s), %d request(s)%s)\n",
+					doc.WindowStart, doc.Day, len(doc.Groups), total, len(summaries), stats.CacheHits, stats.Requests, failed,
 				); err != nil {
 					return err
 				}
@@ -186,14 +213,30 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				}
 			}
 
-			// §4 — render the document.
-			if flags.JSON {
-				return writeJSON(streams, doc, ro)
+			// §4 — render the document. Failed items are skipped, so the
+			// whole document is written first; then a run with failures
+			// returns retro.llm-partial.
+			var werr error
+			switch {
+			case flags.JSON:
+				werr = writeJSON(streams, doc, ro, failures)
+			case ro != nil:
+				werr = WriteRollupHuman(streams.Out, doc, ro.digests, ro.rollup, agentMode, FailureFooter(failures))
+			default:
+				werr = writeHuman(streams, doc, agentMode, FailureFooter(failures))
 			}
-			if ro != nil {
-				return WriteRollupHuman(streams.Out, doc, ro.digests, ro.rollup, agentMode)
+			if werr != nil {
+				return werr
 			}
-			return writeHuman(streams, doc, agentMode)
+			// Human mode names each failed item and its error on stderr.
+			// --json keeps stderr to the error envelope: its failures
+			// array carries the errors.
+			if !flags.JSON {
+				if err := WriteFailureLines(streams.Err, failures); err != nil {
+					return err
+				}
+			}
+			return PartialError(failures)
 		},
 	}
 
@@ -261,6 +304,8 @@ type entryRowJSON struct {
 	Subagents   int      `json:"subagents"`
 	Noise       bool     `json:"noise"`
 	NoiseReason string   `json:"noise_reason,omitempty"`
+
+	SummaryFailed bool `json:"summary_failed,omitempty"`
 }
 
 type breadcrumbJSON struct {
@@ -282,6 +327,27 @@ type documentJSON struct {
 	WindowStart       string           `json:"window_start"`
 	Projects          []projectJSON    `json:"projects"`
 	GlobalBreadcrumbs []breadcrumbJSON `json:"global_breadcrumbs"`
+	Failures          []failureJSON    `json:"failures,omitempty"`
+}
+
+// failureJSON is one item whose LLM request failed. kind is
+// "summary" (id: the session's short id), "digest" (project, day) or
+// "rollup" (the window pass). The "failures" array is present only when
+// at least one item failed.
+type failureJSON struct {
+	Kind    string `json:"kind"`
+	ID      string `json:"id,omitempty"`
+	Project string `json:"project,omitempty"`
+	Day     string `json:"day,omitempty"`
+	Error   string `json:"error"`
+}
+
+func failuresPayload(f []Failure) []failureJSON {
+	out := make([]failureJSON, len(f))
+	for i, x := range f {
+		out[i] = failureJSON{Kind: x.Kind, ID: x.ID, Project: x.Project, Day: string(x.Day), Error: x.Err.Error()}
+	}
+	return out
 }
 
 func sessionRowPayload(r retroplumbing.SessionRow) sessionRowJSON {
@@ -316,6 +382,8 @@ func entryRowPayload(e FoldedEntry) entryRowJSON {
 		Subagents:   e.Subagents,
 		Noise:       e.Noise(),
 		NoiseReason: e.NoiseReason,
+
+		SummaryFailed: e.SummaryFailed,
 	}
 }
 
@@ -326,7 +394,7 @@ func breadcrumbPayload(c journal.BreadcrumbEntry) breadcrumbJSON {
 // writeJSON writes doc as one JSON value. ro, when not nil (--rollup),
 // adds the roll-up after the document's own fields (rollupPayload); the
 // document's fields do not change.
-func writeJSON(streams *iostreams.Streams, doc Document, ro *rollupOutput) error {
+func writeJSON(streams *iostreams.Streams, doc Document, ro *rollupOutput, failures []Failure) error {
 	projects := make([]projectJSON, len(doc.Groups))
 	for i, g := range doc.Groups {
 		sessions := make([]sessionRowJSON, len(g.Sessions))
@@ -355,6 +423,9 @@ func writeJSON(streams *iostreams.Streams, doc Document, ro *rollupOutput) error
 		Projects:          projects,
 		GlobalBreadcrumbs: global,
 	}
+	if len(failures) > 0 {
+		payload.Failures = failuresPayload(failures)
+	}
 	var b []byte
 	var err error
 	if ro != nil {
@@ -374,8 +445,12 @@ func writeJSON(streams *iostreams.Streams, doc Document, ro *rollupOutput) error
 // share one layout — project → day → session — with each session's
 // summary card in place of the full entry body (Document.HumanDoc,
 // flows/retro.md §4); mode is --agent-sessions.
-func writeHuman(streams *iostreams.Streams, doc Document, mode AgentSessions) error {
-	return retroplumbing.WriteHuman(streams.Out, doc.HumanDoc(mode))
+func writeHuman(streams *iostreams.Streams, doc Document, mode AgentSessions, footer string) error {
+	h := doc.HumanDoc(mode)
+	if footer != "" {
+		h.Notices = append(h.Notices, footer)
+	}
+	return retroplumbing.WriteHuman(streams.Out, h)
 }
 
 // rollupOutput is what --rollup adds to a run: level 1's digests, level
@@ -386,16 +461,32 @@ type rollupOutput struct {
 	stats   RollupStats
 }
 
+// rollupStatsOf returns ro's call counts, zero without --rollup.
+func rollupStatsOf(ro *rollupOutput) RollupStats {
+	if ro == nil {
+		return RollupStats{}
+	}
+	return ro.stats
+}
+
 // rollupStatsLine is --verbose's roll-up line: the day digests and how
 // they were served, then the window pass's hit or request ("skipped" for
 // a single-day window, which has no window pass).
 func rollupStatsLine(digests int, singleDay bool, s RollupStats) string {
-	line := fmt.Sprintf("retro: roll-up: %d day digest(s) (%d cache hit(s), %d request(s), %d skipped)",
-		digests, s.DigestHits, s.DigestRequests, s.DigestSkipped)
+	failed := ""
+	if n := len(s.DigestFailed); n > 0 {
+		failed = fmt.Sprintf(", %d failed", n)
+	}
+	line := fmt.Sprintf("retro: roll-up: %d day digest(s) (%d cache hit(s), %d request(s), %d skipped%s)",
+		digests, s.DigestHits, s.DigestRequests, s.DigestSkipped, failed)
 	if singleDay {
 		return line + ", window pass skipped (single day)"
 	}
-	return line + fmt.Sprintf(", window pass %d cache hit(s), %d request(s)", s.RollupHits, s.RollupRequests)
+	line += fmt.Sprintf(", window pass %d cache hit(s), %d request(s)", s.RollupHits, s.RollupRequests)
+	if s.RollupFailed != nil {
+		line += ", 1 failed"
+	}
+	return line
 }
 
 // --- --rollup --json additions, after the document's own fields:

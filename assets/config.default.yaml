@@ -20,3 +20,5 @@ llm:
   base_url: ""             # OpenAI-compatible endpoint (V12)
   model: ""
   stream: true             # set false for endpoints that break on SSE
+  # retries: 2             # extra attempts after a transient failure (timeout, reset, 429, 5xx)
+  # first_byte_timeout: 30s  # wait this long for the response headers, then retry
