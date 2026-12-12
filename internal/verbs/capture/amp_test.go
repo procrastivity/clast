@@ -552,11 +552,15 @@ func TestCommandAmpQuietCatchUpConverges(t *testing.T) {
 	// T-old is the treadmill bait: committed long ago, absent from the
 	// search catalog, but reported by `threads list` on every sweep —
 	// the row the old corroboration re-queued forever.
-	if err := journal.WriteSession(journalDir, "2026-01-15",
-		journal.SessionKey{Harness: "amp", NativeID: "T-old"},
-		journal.Session{LastActiveAt: mustRFC(t, "2026-01-15T10:00:00.000Z")}); err != nil {
+	old := journal.SessionKey{Harness: "amp", NativeID: "T-old"}
+	if err := journal.WriteSession(journalDir, "2026-01-15", old, journal.Session{
+		LastActiveAt: mustRFC(t, "2026-01-15T10:00:00.000Z"),
+		Transcript:   journal.TranscriptFingerprint{Format: "amp-export", Artifact: "transcript.json"},
+	}); err != nil {
 		t.Fatal(err)
 	}
+	writeFile(t, filepath.Join(journal.SessionDir(journalDir, "2026-01-15", old), "transcript.json"),
+		[]byte(`{"text":"`+refPR+`"}`), 0o644)
 	writeFile(t, filepath.Join(fx.home, "list.json"), []byte(`[
 		{"id":"T-abc","updated":"2026-08-30T10:00:00.000Z","messageCount":2},
 		{"id":"T-old","updated":"2026-01-15T10:00:00.000Z","messageCount":4}
@@ -574,6 +578,9 @@ func TestCommandAmpQuietCatchUpConverges(t *testing.T) {
 	}
 	if item, ok := findAmpSession(t, journalDir, "T-abc"); !ok || item.Session.Project != nil {
 		t.Fatalf("T-abc should be committed projectless: %+v", item.Session)
+	}
+	if item, ok := findAmpSession(t, journalDir, "T-old"); !ok || item.Session.FactsVersion != source.FactsVersion || len(item.Session.Refs) != 1 || item.Session.Refs[0].URL != refPR {
+		t.Fatalf("T-old should gain refs without an export: %+v", item.Session)
 	}
 
 	// Runs two and three are fresh source instances — new processes,

@@ -163,14 +163,21 @@ func TestRunBackfillsRefs(t *testing.T) {
 		name            string
 		version         int
 		wantInterrupted bool
+		offline         bool
 	}{
 		// A version 1 document's EndedInterrupted is taken as recorded:
 		// stored false here (the transcript says true) proves the backfill
 		// did not recompute it.
-		{"version 1", 1, false},
-		{"version 0", 0, true},
+		{"version 1", 1, false, false},
+		{"version 0", 0, true, false},
+		{"journal only version 1", 1, false, true},
+		{"journal only version 0", 0, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			d := d
+			if c.offline {
+				d.Sources = nil
+			}
 			legacy := makeLegacy(t, root, "2026-09-01", liveKey)
 			legacy.FactsVersion = c.version
 			legacy.Refs = nil
@@ -193,6 +200,11 @@ func TestRunBackfillsRefs(t *testing.T) {
 				t.Errorf("refs backfill changed capture facts: %+v vs %+v", s, legacy)
 			}
 
+			path := journal.SessionJSONPath(root, "2026-09-01", liveKey)
+			before, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
 			stable := treeHash(t, root)
 			captured, diags, _, err = Run(context.Background(), d)
 			if err != nil || len(diags) != 0 || len(captured) != 0 {
@@ -201,7 +213,53 @@ func TestRunBackfillsRefs(t *testing.T) {
 			if after := treeHash(t, root); after != stable {
 				t.Error("follow-up sweep changed journal bytes")
 			}
+			if after, err := os.Stat(path); err != nil || !os.SameFile(before, after) {
+				t.Errorf("follow-up sweep replaced session.json: %v", err)
+			}
 		})
+	}
+}
+
+func TestJournalOnlyMissingTranscriptRetries(t *testing.T) {
+	home, root := writeHome(t), t.TempDir()
+	appendLive(t, home, refMR)
+	d := deps(t, home, root)
+	if _, _, _, err := Run(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+	const shard = "2026-09-01"
+	s := readLive(t, root)
+	s.FactsVersion, s.Refs = 1, nil
+	if err := journal.WriteSession(root, shard, liveKey, s); err != nil {
+		t.Fatal(err)
+	}
+	path, err := journal.TranscriptPath(root, shard, liveKey, s.Transcript.Artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	d.Sources = nil
+	d.Harness = "pi"
+	if _, diags, _, err := Run(t.Context(), d); err != nil || len(diags) != 0 {
+		t.Fatalf("unrelated harness: err=%v diags=%v", err, diags)
+	}
+	d.Harness = ""
+	if _, diags, _, err := Run(t.Context(), d); err != nil || len(diags) != 1 || !os.IsNotExist(diags[0].Err) {
+		t.Fatalf("missing transcript: err=%v diags=%v", err, diags)
+	}
+	if got := readLive(t, root); !reflect.DeepEqual(got, s) {
+		t.Fatalf("failed repair changed session: %+v", got)
+	}
+	if err := os.Rename(path+".saved", path); err != nil {
+		t.Fatal(err)
+	}
+	if _, diags, _, err := Run(t.Context(), d); err != nil || len(diags) != 0 {
+		t.Fatalf("retry: err=%v diags=%v", err, diags)
+	}
+	if got := readLive(t, root); got.FactsVersion != source.FactsVersion || !reflect.DeepEqual(urls(got.Refs), []string{refMR}) {
+		t.Fatalf("retry: version=%d refs=%v", got.FactsVersion, got.Refs)
 	}
 }
 

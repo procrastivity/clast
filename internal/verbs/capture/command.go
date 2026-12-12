@@ -44,7 +44,9 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"session storage, never whether the harness's own binary or clast's projection is " +
 			"installed — a source answers from its files or endpoint, not from an install. " +
 			"Selection is a sweep input only: exclusion never makes a captured session unreadable, " +
-			"and no path deletes local history.\n\n" +
+			"and no path deletes local history. A bare run also repairs missing facts from retained " +
+			"journal copies, even for excluded or offline sources, without contacting them. " +
+			"--harness limits repairs to the named source.\n\n" +
 			"A source that cannot enumerate at all is disclosed on stderr (capture: <name>: <err>, " +
 			"and an \"unavailable\" list under --json) while the rest of the sweep runs and still " +
 			"exits 0; a session that cannot be read is a stderr diagnostic on the same terms. The " +
@@ -119,6 +121,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			captured, diags, failed, err := Run(ctx, Deps{
 				Root:            root,
 				Sources:         sources,
+				Harness:         harness,
 				AutoDismissNoop: autoDismiss,
 				Now:             time.Now,
 			})
