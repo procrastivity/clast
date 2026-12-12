@@ -35,8 +35,8 @@ const metaSuffix = ".meta.json"
 // links (journal.Session.Refs): the main copy named by artifact, then
 // every subagent copy under journal.SubagentsDir in name order. The
 // scan reads raw bytes (forgeref), so it serves every source's format
-// alike. A missing copy or subagents directory holds no links; any
-// other read failure is returned. The result is deduped by URL in that
+// alike. The subagents directory is optional, but a missing transcript
+// is a retryable read failure. The result is deduped by URL in that
 // first-seen order and capped at maxRefs; nil when there are none.
 func sessionRefs(ctx context.Context, root, shard string, key journal.SessionKey, artifact string) ([]journal.Ref, error) {
 	var set forgeref.Set
@@ -75,13 +75,9 @@ func sessionRefs(ctx context.Context, root, shard string, key journal.SessionKey
 	return refs, nil
 }
 
-// scanCopy adds the links in the file at path to set; a missing file
-// adds none.
+// scanCopy adds the links in the file at path to set.
 func scanCopy(set *forgeref.Set, path string) error {
 	f, err := os.Open(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}

@@ -104,6 +104,10 @@ func TestRunBackfillsFactsForLegacySession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Claude has pruned its history, but the journal still has both copies.
+	if err := os.RemoveAll(filepath.Join(home, "projects")); err != nil {
+		t.Fatal(err)
+	}
 
 	captured, diags, _, err := Run(context.Background(), d)
 	if err != nil || len(diags) != 0 || len(captured) != 0 {

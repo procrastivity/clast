@@ -22,6 +22,7 @@ import (
 	"github.com/procrastivity/clast/internal/progress"
 	"github.com/procrastivity/clast/internal/registry"
 	"github.com/procrastivity/clast/internal/source"
+	sourceregistry "github.com/procrastivity/clast/internal/source/registry"
 )
 
 // autoNoopReason is M3's reserved dismissal reason. Reserved to capture:
@@ -36,6 +37,8 @@ type Deps struct {
 	// selection, or the one row --harness named (already validated and,
 	// on the explicit path, presence-probed by the command layer).
 	Sources []source.Source
+	// Harness limits journal repairs on an explicit --harness run.
+	Harness string
 	// AutoDismissNoop is config capture.auto_dismiss_noop (M3).
 	AutoDismissNoop bool
 	// Now stamps captured_at and dismissal times; a C2.6-style seam so
@@ -105,8 +108,12 @@ func run(ctx context.Context, deps Deps) ([]Captured, []source.Diagnostic, []Sou
 		return nil, nil, nil, err
 	}
 	existing := make(map[journal.SessionKey]journal.WalkItem, len(items))
+	pending := make(map[journal.SessionKey]bool)
 	for _, item := range items {
 		existing[item.Key] = item
+		if item.Session.FactsVersion < source.FactsVersion && (deps.Harness == "" || item.Key.Harness == deps.Harness) {
+			pending[item.Key] = true
+		}
 	}
 
 	var captured []Captured
@@ -158,6 +165,9 @@ func run(ctx context.Context, deps Deps) ([]Captured, []source.Diagnostic, []Sou
 				return captured, diags, failed, err
 			}
 			rep.Status(fmt.Sprintf("capturing %s · %d/%d", src.Name(), i+1, len(found)))
+			// Discovery owns this key. Never replay the pre-sweep snapshot
+			// over a recapture or a combined project and facts backfill.
+			delete(pending, journal.SessionKey{Harness: src.Name(), NativeID: d.NativeID})
 			one, oneDiags, err := captureOne(ctx, deps, src, d, existing, machine)
 			diags = append(diags, oneDiags...)
 			if err != nil {
@@ -166,6 +176,30 @@ func run(ctx context.Context, deps Deps) ([]Captured, []source.Diagnostic, []Sou
 			if one != nil {
 				captured = append(captured, *one)
 			}
+		}
+	}
+
+	// Retained copies outlive discovery. Look up the offline parser even
+	// for sources outside the live sweep, without probing their storage.
+	if len(pending) == 0 {
+		return captured, diags, failed, nil
+	}
+	rep.Status("backfilling journal facts")
+	for _, item := range items {
+		if !pending[item.Key] {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return captured, diags, failed, err
+		}
+		src, ok := sourceregistry.Lookup(item.Key.Harness)
+		if !ok {
+			continue
+		}
+		_, oneDiags, err := backfillUnchanged(ctx, deps, src, nil, item)
+		diags = append(diags, oneDiags...)
+		if err != nil {
+			return captured, diags, failed, err
 		}
 	}
 	return captured, diags, failed, nil
@@ -212,7 +246,7 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 			return nil, []source.Diagnostic{{Path: d.Path, Err: err}}, nil
 		}
 		if unchanged {
-			return backfillUnchanged(ctx, deps, src, d, prior, key)
+			return backfillUnchanged(ctx, deps, src, &d, prior)
 		}
 	}
 
@@ -358,13 +392,14 @@ func captureOne(ctx context.Context, deps Deps, src source.Source, d source.Disc
 // documents are never touched, so a standing dismissal or entry is
 // unaffected. Only a resolved project is reported (a Captured row); a
 // cwd or facts backfill is silent — nothing a user acts on changed.
-func backfillUnchanged(ctx context.Context, deps Deps, src source.Source, d source.Discovered, prior journal.WalkItem, key journal.SessionKey) (*Captured, []source.Diagnostic, error) {
+func backfillUnchanged(ctx context.Context, deps Deps, src source.Source, d *source.Discovered, prior journal.WalkItem) (*Captured, []source.Diagnostic, error) {
+	key := prior.Key
 	session := prior.Session
 	var diags []source.Diagnostic
 	var dirty, resolved bool
 
-	if session.Project == nil {
-		changed, ok, pDiags, err := backfillProject(ctx, deps, src, d, &session)
+	if d != nil && session.Project == nil {
+		changed, ok, pDiags, err := backfillProject(ctx, deps, src, *d, &session)
 		diags = append(diags, pDiags...)
 		if err != nil {
 			return nil, diags, err
@@ -441,8 +476,7 @@ func backfillProject(ctx context.Context, deps Deps, src source.Source, d source
 //
 //   - EndedInterrupted (version 1): a source implementing the OPTIONAL
 //     source.Rescan seam re-derives it from the committed transcript
-//     copy (the very bytes the recorded fingerprint names; the
-//     unchanged verdict already matched them to the live source). A
+//     copy, whether or not the live source still has it. A
 //     source without the seam reports no such fact, so the zero value
 //     already is the answer.
 //   - Refs (version 2): the verb scans the committed copies itself,
