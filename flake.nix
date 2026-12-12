@@ -25,11 +25,8 @@
           pname = "clast";
           inherit version;
           src = ./.;
-          # Dependencies are vendored (vendor/ is committed), so there is
-          # no fixed-output fetch and no hash to re-pin when go.mod
-          # changes — run `go mod vendor` after a dependency change and
-          # commit the result instead.
-          vendorHash = null;
+          # Run `make deps` after changing dependencies to update this hash.
+          vendorHash = "sha256-1lqI5r8L5GPk7K5yZ3iTh3AF792F44icawGLjaJWCzE=";
 
           env.CGO_ENABLED = 0;
 
