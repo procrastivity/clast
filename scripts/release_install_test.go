@@ -85,7 +85,8 @@ esac
 			_, file, _, _ := runtime.Caller(0)
 			installer := filepath.Join(filepath.Dir(file), "install.sh")
 			cmd := exec.Command("/bin/sh", installer)
-			cmd.Env = append(os.Environ(),
+			cmd.Env = append(
+				os.Environ(),
 				"PATH="+binDir+":"+os.Getenv("PATH"),
 				"CURL_LOG="+logPath,
 				"FIXTURE_DIR="+fixtureDir,

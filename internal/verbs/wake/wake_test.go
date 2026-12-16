@@ -39,24 +39,28 @@ func TestRun_IncludesCapturedAndStaleCurated_ExcludesFreshCuratedAndDismissed(t 
 	freshCurated := journal.SessionKey{Harness: "claude", NativeID: "fresh-curated-01"}
 	dismissed := journal.SessionKey{Harness: "claude", NativeID: "dismissed-01"}
 
-	fx.Captured("2026-09-10", captured,
+	fx.Captured(
+		"2026-09-10", captured,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	)
-	fx.CuratedStale("2026-09-10", staleCurated,
+	fx.CuratedStale(
+		"2026-09-10", staleCurated,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 20, SHA256: "grown"},
 		journal.TranscriptStamp{Lines: 10, SHA256: "original"},
 		mustParseTime(t, "2026-09-10T10:00:00-05:00"),
 		mustParseTime(t, "2026-09-10T11:00:00-05:00"),
 		"framework", "a stale entry",
 	)
-	fx.Curated("2026-09-10", freshCurated,
+	fx.Curated(
+		"2026-09-10", freshCurated,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 10, SHA256: "b"},
 		mustParseTime(t, "2026-09-10T12:00:00-05:00"),
 		mustParseTime(t, "2026-09-10T13:00:00-05:00"),
 		"framework", "a fresh entry",
 	)
-	fx.Dismissed("2026-09-10", dismissed,
+	fx.Dismissed(
+		"2026-09-10", dismissed,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "c"},
 		mustParseTime(t, "2026-09-10T14:00:00-05:00"),
 		mustParseTime(t, "2026-09-10T15:00:00-05:00"),
@@ -116,22 +120,26 @@ func TestRun_OrdersProjectGroupedThenChronological(t *testing.T) {
 	// like any other group.
 	unprojected := journal.SessionKey{Harness: "claude", NativeID: "unprojected"}
 
-	fx.Captured("2026-09-10", alphaOld,
+	fx.Captured(
+		"2026-09-10", alphaOld,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a1"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithProject("2026-09-10", alphaOld, journal.SessionProject{ID: "p-alpha", Slug: "alpha", Clone: "c", Label: "alpha", Path: "/alpha"})
 
-	fx.Captured("2026-09-12", alphaNew,
+	fx.Captured(
+		"2026-09-12", alphaNew,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a2"},
 		mustParseTime(t, "2026-09-12T09:00:00-05:00"),
 	).WithProject("2026-09-12", alphaNew, journal.SessionProject{ID: "p-alpha", Slug: "alpha", Clone: "c", Label: "alpha", Path: "/alpha"})
 
-	fx.Captured("2026-09-11", betaOnly,
+	fx.Captured(
+		"2026-09-11", betaOnly,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b1"},
 		mustParseTime(t, "2026-09-11T08:00:00-05:00"),
 	).WithProject("2026-09-11", betaOnly, journal.SessionProject{ID: "p-beta", Slug: "beta", Clone: "c", Label: "beta", Path: "/beta"})
 
-	fx.Captured("2026-09-09", unprojected,
+	fx.Captured(
+		"2026-09-09", unprojected,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "u1"},
 		mustParseTime(t, "2026-09-09T07:00:00-05:00"),
 	)
@@ -162,11 +170,13 @@ func TestRun_SinceWindowRestricts(t *testing.T) {
 	tooOld := journal.SessionKey{Harness: "claude", NativeID: "too-old"}
 	inWindow := journal.SessionKey{Harness: "claude", NativeID: "in-window"}
 
-	fx.Captured("2026-09-01", tooOld,
+	fx.Captured(
+		"2026-09-01", tooOld,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-01T09:00:00-05:00"),
 	)
-	fx.Captured("2026-09-12", inWindow,
+	fx.Captured(
+		"2026-09-12", inWindow,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-12T09:00:00-05:00"),
 	)

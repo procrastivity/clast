@@ -11,8 +11,9 @@ Pushing an annotated `vX.Y.Z` tag is the only human action in a release
 (C6.1). `.github/workflows/release.yml` runs on that tag push. It does
 these steps in order:
 
-1. It runs `make check` again, because a tag can sit on a commit that
-   never went through branch CI.
+1. It runs `pre-commit run --all-files`, `make check` and `make race`
+   again, because a tag can sit on a commit that never went through
+   branch CI.
 2. It cross-compiles the binaries into `dist/`.
 3. It copies `scripts/install.sh` to `dist/clast-install.sh`.
 4. It generates `dist/CHANGELOG.md` and `dist/RELEASE_NOTES.md` with
@@ -20,6 +21,9 @@ these steps in order:
 5. It writes `dist/SHA256SUMS` for the binaries.
 6. It creates the GitHub release. The body is `RELEASE_NOTES.md`. The
    step names every asset explicitly and never globs `dist/` (C6.4).
+
+The workflow runs only for a plain `vX.Y.Z` tag. A tag such as
+`v1.2.3-rc1` starts nothing.
 
 ## Cutting a release
 
@@ -48,6 +52,93 @@ The tag push starts release.yml, which regenerates the release body from
 the same `make release-notes`. To do a release by hand, run `make check`
 and `make release-notes TAG=vX.Y.Z`, then `git tag -a --cleanup=whitespace
 -F dist/RELEASE_NOTES.md vX.Y.Z` and push the tag.
+
+## The unstable track
+
+`stable` moves only on a release. The unstable track gives a Nix user of
+`main` a prebuilt binary between releases. It is not a release: it makes
+no `v` tag and no changelog, and its prerelease is never the Latest
+release.
+
+```sh
+nix profile add 'github:procrastivity/clast/unstable'
+```
+
+`.github/workflows/unstable.yml` runs `contrib/publish-unstable` at these
+times:
+
+- every day at 05:17 UTC
+- after each successful `Release` run (`workflow_run`), so `unstable` is
+  never older than `stable`. A failed or canceled release starts no build.
+- when you start it by hand
+
+Each run builds the current `main`, also after a release. The job does
+these steps in order:
+
+1. It stops when the `SOURCE` file on `unstable` already records the
+   `main` commit (the change gate). `--force` builds anyway.
+2. It runs `make check`, `make race` and `make cross-compile`.
+3. It creates the prerelease `unstable-<UTC yyyymmddHHMM>-<sha7>` with
+   both binaries and `SHA256SUMS`.
+4. It renders `contrib/binary-flake.nix.in`, the template that
+   `contrib/promote-stable` also uses. It downloads every asset, checks
+   it against `SHA256SUMS`, and builds the flake.
+5. It commits the flake as a child of `unstable` and pushes it. The push
+   is a fast-forward and never forces. When the push fails, the job
+   deletes the prerelease again.
+6. It deletes the `unstable-` prereleases after the newest 10.
+
+### Pruned builds and pins
+
+The flake on `unstable` fetches its binaries from its own prerelease. So
+a pin to an older `unstable` commit stops working when that prerelease
+is pruned. For a pin that must last, use `stable` or a `bin-vX.Y.Z` tag.
+
+Every Nix ref uses the path form `github:procrastivity/clast/<ref>`, on
+every track: `stable`, `unstable`, `bin-vX.Y.Z` and `vX.Y.Z`. Do not
+use `github:procrastivity/clast?ref=<ref>`.
+
+### A manual run
+
+From the dev shell, with `gh` logged in:
+
+```sh
+contrib/release --unstable                 # build main if it changed
+contrib/release --force-unstable           # build main even if unchanged
+contrib/release --unstable --keep 5        # also keep only the newest 5
+```
+
+The driver starts `unstable.yml` on the default branch of the upstream
+remote, prints the link to the run, and exits. It does not tag or push
+anything from your machine. A low `--keep` deletes older builds at once.
+You can also start the workflow from the Actions tab, with the same
+`force` and `keep` inputs. The workflow refuses any branch but `main`.
+
+To test the build without CI, run:
+
+```sh
+contrib/publish-unstable --dry-run --force
+```
+
+It builds and checks the flake against the local `dist/`, and creates,
+pushes and prunes nothing. It reads `unstable` on `origin` with `git
+ls-remote`, so `origin` must be reachable. Without `--force` it applies
+the change gate and can stop before it builds.
+
+### Branch and tag rules
+
+The workflow pushes `unstable` with its own `GITHUB_TOKEN`. Set the
+GitHub rulesets so that this token can do its work:
+
+- `unstable`: the same rules as `stable` (no force push, no deletion) and
+  nothing more. A required pull request or status check makes the push
+  of the workflow fail.
+- `v*` and `bin-v*` tags: no deletion, no update, no force push.
+- `unstable-*` tags: no rules, so pruning can delete them.
+
+GitHub turns off a scheduled workflow after 60 days without activity in
+the repository. When `unstable` stops moving, turn the workflow on again
+in the Actions tab.
 
 ## Published assets
 

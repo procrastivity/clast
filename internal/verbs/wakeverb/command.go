@@ -130,7 +130,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			}
 
 			if flags.Verbose {
-				if _, err := fmt.Fprintf(streams.Err,
+				if _, err := fmt.Fprintf(
+					streams.Err,
 					"wake: %d considered, %d drafted, %d accepted, %d dismissed, %d skipped\n",
 					summary.Considered, summary.Drafted, summary.Accepted, summary.Dismissed, summary.Skipped,
 				); err != nil {

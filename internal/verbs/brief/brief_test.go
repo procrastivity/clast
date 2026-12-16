@@ -196,12 +196,14 @@ func TestRun_NoPositional_RegisteredClone_ResolvesProjectAndHoistsLabel(t *testi
 
 	other := journal.SessionKey{Harness: "claude", NativeID: "other-01"}
 	mine := journal.SessionKey{Harness: "claude", NativeID: "mine-01"}
-	fx.Curated("2026-09-10", other,
+	fx.Curated(
+		"2026-09-10", other,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "o"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"), mustParseTime(t, "2026-09-10T10:00:00-05:00"),
 		"framework", "someone else's workspace",
 	).WithProject("2026-09-10", other, journal.SessionProject{ID: "p", Slug: "widget", Clone: "c2", Label: "other", Path: "/other"})
-	fx.Curated("2026-09-11", mine,
+	fx.Curated(
+		"2026-09-11", mine,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "m"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"), mustParseTime(t, "2026-09-11T10:00:00-05:00"),
 		"framework", "my workspace's entry",
@@ -285,7 +287,8 @@ func TestRun_GroupsByLabel_CapsPerGroupAndTotal(t *testing.T) {
 
 	for i := 0; i < 5; i++ {
 		key := journal.SessionKey{Harness: "claude", NativeID: "dev-0" + string(rune('1'+i))}
-		fx.Curated("2026-09-1"+string(rune('0'+i)), key,
+		fx.Curated(
+			"2026-09-1"+string(rune('0'+i)), key,
 			journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "x"},
 			time.Date(2026, 9, 10+i, 9, 0, 0, 0, time.UTC), time.Date(2026, 9, 10+i, 10, 0, 0, 0, time.UTC),
 			"framework", "dev entry",
@@ -293,7 +296,8 @@ func TestRun_GroupsByLabel_CapsPerGroupAndTotal(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		key := journal.SessionKey{Harness: "claude", NativeID: "stage-0" + string(rune('1'+i))}
-		fx.Curated("2026-09-0"+string(rune('1'+i)), key,
+		fx.Curated(
+			"2026-09-0"+string(rune('1'+i)), key,
 			journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "y"},
 			time.Date(2026, 9, 1+i, 9, 0, 0, 0, time.UTC), time.Date(2026, 9, 1+i, 10, 0, 0, 0, time.UTC),
 			"framework", "stage entry",
@@ -341,7 +345,8 @@ func TestRun_TotalCap_BindsAcrossGroups(t *testing.T) {
 		for i := 0; i < 3; i++ {
 			key := journal.SessionKey{Harness: "claude", NativeID: label + "-" + string(rune('1'+i))}
 			shard := time.Date(2026, 9, day, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
-			fx.Curated(shard, key,
+			fx.Curated(
+				shard, key,
 				journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "x"},
 				time.Date(2026, 9, day, 9, 0, 0, 0, time.UTC), time.Date(2026, 9, day, 10, 0, 0, 0, time.UTC),
 				"framework", label+" entry",
@@ -380,7 +385,8 @@ func TestRun_LabelFallsBackToBranch_WhenLabelEmpty(t *testing.T) {
 		t.Fatalf("WriteProject: %v", err)
 	}
 	key := journal.SessionKey{Harness: "claude", NativeID: "nolabel-01"}
-	fx.Curated("2026-09-10", key,
+	fx.Curated(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "x"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"), mustParseTime(t, "2026-09-10T10:00:00-05:00"),
 		"framework", "no label entry",
@@ -415,12 +421,14 @@ func TestRun_SinceWindowRestrictsEntries(t *testing.T) {
 	}
 	tooOld := journal.SessionKey{Harness: "claude", NativeID: "too-old"}
 	inWindow := journal.SessionKey{Harness: "claude", NativeID: "in-window"}
-	fx.Curated("2026-09-01", tooOld,
+	fx.Curated(
+		"2026-09-01", tooOld,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-01T09:00:00-05:00"), mustParseTime(t, "2026-09-01T10:00:00-05:00"),
 		"framework", "too old",
 	).WithProject("2026-09-01", tooOld, project("widget", "c1", "dev", "/dev"))
-	fx.Curated("2026-09-12", inWindow,
+	fx.Curated(
+		"2026-09-12", inWindow,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-12T09:00:00-05:00"), mustParseTime(t, "2026-09-12T10:00:00-05:00"),
 		"framework", "in window",
@@ -498,17 +506,20 @@ func TestRun_BreadcrumbsAndSessions_ScopedToProjectAndToday(t *testing.T) {
 	fx.Breadcrumb("framework", mustParseTime(t, "2026-09-12T09:10:00-05:00"), nil, "today's global crumb")
 
 	captured := journal.SessionKey{Harness: "claude", NativeID: "captured-today"}
-	fx.Captured("2026-09-12", captured,
+	fx.Captured(
+		"2026-09-12", captured,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-12T08:00:00-05:00"),
 	).WithProject("2026-09-12", captured, project("widget", "c1", "dev", "/dev"))
 	yesterday := journal.SessionKey{Harness: "claude", NativeID: "yesterday"}
-	fx.Captured("2026-09-11", yesterday,
+	fx.Captured(
+		"2026-09-11", yesterday,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-11T08:00:00-05:00"),
 	).WithProject("2026-09-11", yesterday, project("widget", "c1", "dev", "/dev"))
 	otherProject := journal.SessionKey{Harness: "claude", NativeID: "other-project-today"}
-	fx.Captured("2026-09-12", otherProject,
+	fx.Captured(
+		"2026-09-12", otherProject,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "c"},
 		mustParseTime(t, "2026-09-12T08:30:00-05:00"),
 	).WithProject("2026-09-12", otherProject, project("other", "c2", "other", "/other"))

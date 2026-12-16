@@ -70,7 +70,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 
 			if flags.Verbose {
 				st := page.Stats()
-				if _, err := fmt.Fprintf(streams.Err,
+				if _, err := fmt.Fprintf(
+					streams.Err,
 					"analyze: %s to %s, %d day(s), %d session(s), %d unsummarized\n",
 					page.WindowStart, page.Day, len(page.Days), len(page.Sessions()), st.Unsummarized,
 				); err != nil {

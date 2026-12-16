@@ -299,7 +299,8 @@ func TestAcquireRetryConverges(t *testing.T) {
 	// the doc is a legitimate empty export of THIS thread.
 	empty := strings.Replace(
 		string(mustFixture(t, "exports/edge-empty.json")),
-		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", id, 1)
+		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", id, 1,
+	)
 	f.exportSeq[id][0].stdout = []byte(empty)
 
 	s := exportSource(t, f)
@@ -325,7 +326,8 @@ func TestAcquireRetryConverges(t *testing.T) {
 func TestAcquireRetryExhausted(t *testing.T) {
 	raw := []byte(strings.Replace(
 		string(mustFixture(t, "exports/edge-empty.json")),
-		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1))
+		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1,
+	))
 	f := &fakeCLI{t: t, exports: map[string][]byte{"T-empty": raw}}
 	s := exportSource(t, f)
 	d := discoveredForID(t, raw)
@@ -374,7 +376,8 @@ func TestAcquireMidTurnNoRetry(t *testing.T) {
 func TestAcquireLastGoodSurvives(t *testing.T) {
 	raw := []byte(strings.Replace(
 		string(mustFixture(t, "exports/edge-empty.json")),
-		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1))
+		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1,
+	))
 	f := &fakeCLI{t: t, exportSeq: map[string][]cliResult{
 		"T-empty": {
 			{stdout: raw, code: 0}, // parseable but CompleteRetry
