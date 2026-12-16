@@ -2,20 +2,20 @@
   # Generated from contrib/binary-flake.nix.in on main by
   # contrib/promote-stable (stable, bin-vX.Y.Z; once per release) and
   # contrib/publish-unstable (unstable; once per build). Do not edit.
-  description = "clast v0.2.1, prebuilt binaries";
+  description = "clast v0.2.2, prebuilt binaries";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/7c8764b7c7b09b34f632464276218ef9090eaa11";
 
   outputs = { self, nixpkgs }:
     let
-      version = "0.2.1";
+      version = "0.2.2";
 
       # Each build publishes these binaries and no others, so other
       # systems get no package here. To build from source, use the flake
       # on main or at a release tag instead of this branch.
       assets = {
-        x86_64-linux = { name = "clast-linux-amd64"; hash = "sha256-L0H087pDWGVJpbceHZg8COGao0BUGpppJ18LYCkO4bU="; };
-        aarch64-darwin = { name = "clast-darwin-arm64"; hash = "sha256-R3XOu6pUewzMwN+wGbtiTg792qDJvYuoH3OKSiTzvSc="; };
+        x86_64-linux = { name = "clast-linux-amd64"; hash = "sha256-vhYqsPGn0+VumNM305zu+DrAjH9V7pI2hP4NuD0Ad/A="; };
+        aarch64-darwin = { name = "clast-darwin-arm64"; hash = "sha256-0Rgyvb/E+WnYJO7TgoVdg2CyqQsEXUNB5vAEpxjdhxA="; };
       };
 
       forEachSystem = nixpkgs.lib.genAttrs (builtins.attrNames assets);
@@ -31,7 +31,7 @@
             pname = "clast";
             inherit version;
             src = pkgs.fetchurl {
-              url = "https://github.com/procrastivity/clast/releases/download/v0.2.1/${asset.name}";
+              url = "https://github.com/procrastivity/clast/releases/download/v0.2.2/${asset.name}";
               inherit (asset) hash;
             };
             dontUnpack = true;
