@@ -37,15 +37,18 @@ func buildFixture(t *testing.T) (string, journal.SessionKey, journal.SessionKey,
 	newer := journal.SessionKey{Harness: "claude", NativeID: "newer-01"}
 	curated := journal.SessionKey{Harness: "claude", NativeID: "curated-01"}
 
-	fx.Captured("2026-09-10", older,
+	fx.Captured(
+		"2026-09-10", older,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	)
-	fx.Captured("2026-09-11", newer,
+	fx.Captured(
+		"2026-09-11", newer,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "b"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 	)
-	fx.Curated("2026-09-12", curated,
+	fx.Curated(
+		"2026-09-12", curated,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "c"},
 		mustParseTime(t, "2026-09-12T09:00:00-05:00"),
 		mustParseTime(t, "2026-09-12T10:00:00-05:00"),

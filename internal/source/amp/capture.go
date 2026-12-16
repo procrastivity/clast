@@ -52,7 +52,8 @@ func (s *Source) Capture(ctx context.Context, d source.Discovered, write source.
 	if len(doc.Messages) == 0 {
 		if n := s.reportedCount(d.NativeID); n > 0 {
 			diags = append(diags, source.Diagnostic{Path: d.Path, Err: fmt.Errorf(
-				"amp: export contains no messages but threads list reports %d user prompts", n)})
+				"amp: export contains no messages but threads list reports %d user prompts", n,
+			)})
 		}
 	}
 	if err := write(TranscriptFile, bytes.NewReader(raw)); err != nil {
@@ -116,7 +117,8 @@ func (s *Source) Supersedes(_ context.Context, d source.Discovered, prior journa
 	if facts.Transcript.Lines < prior.Transcript.Lines {
 		return false, fmt.Sprintf(
 			"amp: refusing to replace the committed capture of %s: the fresh export carries %d messages where the journal already holds %d — a shorter read is a partial read, not a shrink",
-			d.NativeID, facts.Transcript.Lines, prior.Transcript.Lines)
+			d.NativeID, facts.Transcript.Lines, prior.Transcript.Lines,
+		)
 	}
 	if facts.LastActiveAt.After(prior.LastActiveAt) {
 		return true, ""
@@ -132,7 +134,8 @@ func (s *Source) Supersedes(_ context.Context, d source.Discovered, prior journa
 	}
 	return false, fmt.Sprintf(
 		"amp: refusing to replace the committed capture of %s: the fresh export's updatedAt %s is not ahead of the committed %s — a stale or same-revision read proves nothing new",
-		d.NativeID, facts.LastActiveAt.Format(time.RFC3339Nano), prior.LastActiveAt.Format(time.RFC3339Nano))
+		d.NativeID, facts.LastActiveAt.Format(time.RFC3339Nano), prior.LastActiveAt.Format(time.RFC3339Nano),
+	)
 }
 
 // factsFromDoc computes the M10 facts and the contract's content-scoped

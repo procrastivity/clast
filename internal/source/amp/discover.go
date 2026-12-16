@@ -447,7 +447,8 @@ func (s *Source) corroborate(ctx context.Context, sink map[string]source.Discove
 
 	if len(rows) >= 500 {
 		return []source.Diagnostic{{Path: op, Err: errors.New(
-			"threads list returned its 500-row cap — a possibly-truncated universe; corroboration skipped")}}, nil
+			"threads list returned its 500-row cap — a possibly-truncated universe; corroboration skipped",
+		)}}, nil
 	}
 	var diags []source.Diagnostic
 	var committed map[string]time.Time

@@ -105,12 +105,14 @@ func buildSealFixture(t *testing.T) sealFixture {
 	dismissedAuto := journal.SessionKey{Harness: "codex", NativeID: "dismissed-auto-01"}
 	dismissedNote := journal.SessionKey{Harness: "codex", NativeID: "dismissed-note-01"}
 
-	f.Captured("2026-09-10", captured,
+	f.Captured(
+		"2026-09-10", captured,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 8, SHA256: "captured-hash"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithTranscript("2026-09-10", captured, []byte(`{"role":"user","text":"hello"}`+"\n"))
 
-	f.Curated("2026-09-11", curated,
+	f.Curated(
+		"2026-09-11", curated,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 40, SHA256: "curated-hash"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 		mustParseTime(t, "2026-09-11T18:00:00-05:00"),
@@ -126,7 +128,8 @@ func buildSealFixture(t *testing.T) sealFixture {
 			Path:  "/home/dev/Code/clast",
 		})
 
-	f.CuratedStale("2026-09-11", stale,
+	f.CuratedStale(
+		"2026-09-11", stale,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 90, SHA256: "grown-hash"},
 		journal.TranscriptStamp{Lines: 40, SHA256: "original-hash"},
 		mustParseTime(t, "2026-09-11T10:00:00-05:00"),
@@ -134,14 +137,16 @@ func buildSealFixture(t *testing.T) sealFixture {
 		"laptop", "stale session title",
 	).WithTranscript("2026-09-11", stale, []byte(`{"role":"user","text":"hello"}`+"\n"))
 
-	f.Dismissed("2026-09-12", dismissedAuto,
+	f.Dismissed(
+		"2026-09-12", dismissedAuto,
 		journal.TranscriptFingerprint{Format: "codex-jsonl", Lines: 1, SHA256: "noop-hash"},
 		mustParseTime(t, "2026-09-12T09:00:00-05:00"),
 		mustParseTime(t, "2026-09-12T09:00:05-05:00"),
 		"framework", "auto:no-op",
 	).WithTranscript("2026-09-12", dismissedAuto, []byte(`{"role":"user","text":"one-liner"}`+"\n"))
 
-	f.Dismissed("2026-09-12", dismissedNote,
+	f.Dismissed(
+		"2026-09-12", dismissedNote,
 		journal.TranscriptFingerprint{Format: "codex-jsonl", Lines: 12, SHA256: "note-hash"},
 		mustParseTime(t, "2026-09-12T10:00:00-05:00"),
 		mustParseTime(t, "2026-09-12T14:00:00-05:00"),

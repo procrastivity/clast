@@ -50,7 +50,8 @@ func TestDiscoverHappyPath(t *testing.T) {
 	// end bound (before: is exclusive — it must surface via the NEXT
 	// window), and the last millisecond of the window before. All must
 	// enumerate exactly once.
-	cat = append(cat,
+	cat = append(
+		cat,
 		fakeThread{id: "T-boundary-start", updatedAt: "2026-09-29T00:00:00.000Z"},
 		fakeThread{id: "T-boundary-end", updatedAt: "2026-10-06T00:00:00.000Z"},
 		fakeThread{id: "T-boundary-tail", updatedAt: "2026-09-28T23:59:59.999Z"},

@@ -23,7 +23,8 @@ func mustParseTime(t *testing.T, s string) time.Time {
 func TestRun_CapturedSessionHasNoEntry(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "captured-01"}
-	fx.Captured("2026-09-10", key,
+	fx.Captured(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	)
@@ -43,7 +44,8 @@ func TestRun_CapturedSessionHasNoEntry(t *testing.T) {
 func TestRun_CuratedSessionLoadsEntry(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "curated-01"}
-	fx.Curated("2026-09-11", key,
+	fx.Curated(
+		"2026-09-11", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 10, SHA256: "b"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 		mustParseTime(t, "2026-09-11T10:00:00-05:00"),
@@ -65,7 +67,8 @@ func TestRun_CuratedSessionLoadsEntry(t *testing.T) {
 func TestRun_PrefixLocatorResolves(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "unique-abc123"}
-	fx.Captured("2026-09-10", key,
+	fx.Captured(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	)
@@ -117,7 +120,8 @@ func TestRun_AmbiguousLocatorRefused(t *testing.T) {
 func TestTranscript_RendersThroughFormatRenderer(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "curated-01"}
-	fx.Captured("2026-09-10", key,
+	fx.Captured(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithTranscript("2026-09-10", key, []byte(`{"type":"user","uuid":"u1","message":{"content":"hello"}}`+"\n"))
@@ -138,7 +142,8 @@ func TestTranscript_RendersThroughFormatRenderer(t *testing.T) {
 func TestTranscript_UnknownFormatRefused(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "codex", NativeID: "curated-01"}
-	fx.Captured("2026-09-10", key,
+	fx.Captured(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "nonexistent-format", Lines: 1, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithTranscript("2026-09-10", key, []byte("whatever"))
@@ -163,7 +168,8 @@ func TestTranscript_UnknownFormatRefused(t *testing.T) {
 func TestTranscript_MaxCharsCapsEachTurn(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "curated-01"}
-	fx.Captured("2026-09-10", key,
+	fx.Captured(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	).WithTranscript("2026-09-10", key, []byte(`{"type":"user","uuid":"u1","message":{"content":"hello there world"}}`+"\n"))
@@ -184,7 +190,8 @@ func TestTranscript_MaxCharsCapsEachTurn(t *testing.T) {
 func TestTranscript_MissingTranscriptFileIsAnError(t *testing.T) {
 	fx := journaltest.New(t)
 	key := journal.SessionKey{Harness: "claude", NativeID: "no-transcript-01"}
-	fx.Captured("2026-09-10", key,
+	fx.Captured(
+		"2026-09-10", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	)

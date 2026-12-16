@@ -117,7 +117,8 @@ func TestCaptureIncompleteFlag(t *testing.T) {
 	// Retry-exhausted — the last faithful read past the bound.
 	empty := []byte(strings.Replace(
 		string(mustFixture(t, "exports/edge-empty.json")),
-		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1))
+		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1,
+	))
 	f := &fakeCLI{t: t, exports: map[string][]byte{"T-empty": empty}}
 	s = exportSource(t, f)
 	facts, _, err = s.Capture(context.Background(), discoveredForID(t, empty), dirWriter(t, t.TempDir()))
@@ -292,7 +293,8 @@ func TestDiscoverPendingOutlivesAnUncapturedSweep(t *testing.T) {
 func TestAcquireExhaustedDocIsVetoedOnRecapture(t *testing.T) {
 	empty := []byte(strings.Replace(
 		string(mustFixture(t, "exports/edge-empty.json")),
-		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1))
+		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1,
+	))
 	f := &fakeCLI{t: t, exports: map[string][]byte{"T-empty": empty}}
 	s := exportSource(t, f)
 	d := discoveredForID(t, empty)

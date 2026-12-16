@@ -38,24 +38,28 @@ func buildFilterFixture(t *testing.T) ([]journal.WalkItem, journal.Cutoff) {
 	stale := journal.SessionKey{Harness: "codex", NativeID: "stale-01"}
 	dismissed := journal.SessionKey{Harness: "claude", NativeID: "dismissed-01"}
 
-	fx.Captured("2026-09-10", captured,
+	fx.Captured(
+		"2026-09-10", captured,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "a"},
 		mustParseTime(t, "2026-09-10T09:00:00-05:00"),
 	)
-	fx.Curated("2026-09-11", curated,
+	fx.Curated(
+		"2026-09-11", curated,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 10, SHA256: "b"},
 		mustParseTime(t, "2026-09-11T09:00:00-05:00"),
 		mustParseTime(t, "2026-09-11T18:00:00-05:00"),
 		"framework", "curated title",
 	).WithProject("2026-09-11", curated, journal.SessionProject{ID: "01P", Slug: "clast", Clone: "01C", Label: "dev", Path: "/x"})
-	fx.CuratedStale("2026-09-11", stale,
+	fx.CuratedStale(
+		"2026-09-11", stale,
 		journal.TranscriptFingerprint{Format: "codex-jsonl", Lines: 20, SHA256: "grown"},
 		journal.TranscriptStamp{Lines: 10, SHA256: "orig"},
 		mustParseTime(t, "2026-09-11T10:00:00-05:00"),
 		mustParseTime(t, "2026-09-11T12:00:00-05:00"),
 		"laptop", "stale title",
 	).WithMachine("2026-09-11", stale, "laptop")
-	fx.Dismissed("2026-09-12", dismissed,
+	fx.Dismissed(
+		"2026-09-12", dismissed,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "c"},
 		mustParseTime(t, "2026-09-12T09:00:00-05:00"),
 		mustParseTime(t, "2026-09-12T09:00:05-05:00"),

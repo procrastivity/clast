@@ -152,7 +152,8 @@ func TestRunAuto_StaleSession_OfferedAsRecuration(t *testing.T) {
 	curatedAt := started.Add(2 * time.Hour)
 	// Curated against a shorter transcript than what's on disk now (M7:
 	// stale = curated && transcript != transcript_at_curation).
-	fx.CuratedStale("2026-09-11", key,
+	fx.CuratedStale(
+		"2026-09-11", key,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "grown"},
 		journal.TranscriptStamp{Lines: 1, SHA256: "original"},
 		started, curatedAt, "framework", "old title before the session grew",

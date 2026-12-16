@@ -323,7 +323,8 @@ func TestRunInteractive_Dismiss_StaleCuratedSession_RefusalIsPerSessionNotFatal(
 	freshKey := journal.SessionKey{Harness: "claude", NativeID: "int-fresh-after-stale"}
 	started := time.Date(2026, 9, 11, 9, 0, 0, 0, time.UTC)
 	curatedAt := started.Add(2 * time.Hour)
-	fx.CuratedStale("2026-09-11", staleKey,
+	fx.CuratedStale(
+		"2026-09-11", staleKey,
 		journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 5, SHA256: "grown"},
 		journal.TranscriptStamp{Lines: 1, SHA256: "original"},
 		started, curatedAt, "framework", "old title before the session grew",

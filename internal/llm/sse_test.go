@@ -197,7 +197,8 @@ func TestComplete_StreamRaw(t *testing.T) {
 			lines: join(
 				sseData(`{"choices":[{"delta":{"reasoning_content":"hmm"}}]}`),
 				sseData(`{"choices":[{"delta":{"reasoning":"ok"}}]}`),
-				sseData(fmt.Sprintf(chunk, "ans")), []string{"data: [DONE]", ""}),
+				sseData(fmt.Sprintf(chunk, "ans")), []string{"data: [DONE]", ""},
+			),
 			want: "ans", thinking: []string{"hmm", "ok"}, wantDelta: []string{"ans"},
 		},
 		{
@@ -209,7 +210,8 @@ func TestComplete_StreamRaw(t *testing.T) {
 				sseData(fmt.Sprintf(chunk, "x")),
 				sseData(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`),
 				sseData(`{"choices":[],"usage":{"total_tokens":3}}`),
-				[]string{"data: [DONE]", ""}),
+				[]string{"data: [DONE]", ""},
+			),
 			want: "x", wantDelta: []string{"x"},
 		},
 		{

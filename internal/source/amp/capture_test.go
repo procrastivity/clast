@@ -170,7 +170,8 @@ func TestCaptureNotExist(t *testing.T) {
 func TestCaptureEmptyWithReportedCount(t *testing.T) {
 	raw := []byte(strings.Replace(
 		string(mustFixture(t, "exports/edge-empty.json")),
-		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1))
+		"T-01a0746b-4d17-75ba-8c23-3800bd2c7710", "T-empty", 1,
+	))
 	s, f, d := captureSource(t, raw)
 	s.listCounts = map[string]int{"T-empty": 4}
 
