@@ -10,6 +10,11 @@
 # disagree with the tag it was built from. The tag sits on an ordinary
 # commit; this script creates no commit of its own.
 #
+# `contrib/release --unstable` (or --force-unstable, each with an optional
+# --keep N) instead starts the unstable track's workflow for the remote's
+# default branch, prints where to watch it, and releases nothing. It does not
+# watch the run (that comes with the forge's CI-run watch).
+#
 # A release from main then runs contrib/promote-stable. It waits until CI
 # has published the release binaries, then writes a generated flake that
 # installs them, tags it `bin-vX.Y.Z`, and moves the `stable` branch to it,
@@ -23,6 +28,7 @@ cd "$PROJECT_ROOT"
 
 usage() {
 	echo "Usage: contrib/release --major | --minor | --patch | vX.Y.Z"
+	echo "       contrib/release --unstable | --force-unstable [--keep N]"
 	echo
 	echo "Runs make check, generates the release notes with git-cliff,"
 	echo "tags the current commit with the notes as the annotated tag"
@@ -30,14 +36,127 @@ usage() {
 	echo "release from the tag push). A release from main then waits for"
 	echo "the release binaries, tags their nix flake bin-vX.Y.Z, and moves"
 	echo "the stable branch to it."
-	exit 1
+	echo
+	echo "--unstable starts the unstable track workflow on GitHub for the default"
+	echo "branch of the upstream remote (gh workflow run unstable.yml); --force-unstable builds even when"
+	echo "unstable already has that commit. --keep N keeps the newest N unstable"
+	echo "builds (default 10); a low N prunes older builds at once. Neither"
+	echo "flag tags or pushes anything. The script prints the run's link and exits."
+	exit "${1:-1}"
 }
+
+# web_url URL — print the origin URL as a credential-free https web URL, or
+# nothing when it is not a remote the script can read (a local path, say).
+# Display text only; handles scp, ssh:// (port dropped), and http(s) forms.
+web_url() {
+	local url
+	url=$(sed -E \
+		-e 's|/+$||' -e 's/\.git$//' -e 's|/+$||' \
+		-e 's|^ssh://([^@/]*@)?([^/:]+)(:[0-9]+)?/|https://\2/|' \
+		-e 's|^https?://([^@/]*@)?|https://|' \
+		-e 's|^([^@/:]+@)?([^/:]+):([^/].*)$|https://\2/\3|' <<<"$1")
+	if [[ "$url" =~ ^https://[^/]+/.+ ]]; then
+		printf '%s\n' "$url"
+	fi
+}
+
+# upstream_remote — print the remote the current branch tracks
+# (branch.<name>.remote), or nothing on a detached HEAD or a branch with no
+# upstream. Read-only.
+upstream_remote() {
+	local name
+	name=$(git symbolic-ref -q --short HEAD) || return 0
+	git config --get "branch.${name}.remote" || true
+}
+
+# read_default_branch REMOTE — set DEFAULT_BRANCH to the name of REMOTE's default branch, read
+# from its HEAD symref with git ls-remote (read-only, no fetch). Fails when
+# the remote cannot be reached or reports no symref; git's own message is then
+# in DEFAULT_BRANCH_ERR, for the caller to print after its error line.
+read_default_branch() {
+	local out name
+	DEFAULT_BRANCH=""
+	DEFAULT_BRANCH_ERR=""
+	out=$(git ls-remote --symref "$1" HEAD 2>&1) || {
+		DEFAULT_BRANCH_ERR=$out
+		return 1
+	}
+	name=$(sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p' <<<"$out")
+	name=${name%%$'\n'*}
+	[[ -n "$name" ]] || return 1
+	DEFAULT_BRANCH=$name
+}
+
+# --- The unstable track: start its workflow and stop ---
+#
+# CI builds the remote's default branch, not this tree, and publishes nothing
+# from here, so none of the release steps below apply. The forge copy also
+# watches the run; clast takes that with the CI-run watch, not here.
+case "${1:-}" in
+--unstable | --force-unstable)
+	MODE="$1"
+	shift
+	KEEP=""
+	case "${1:-}" in
+	"") ;;
+	--keep)
+		(($# == 2)) || usage
+		KEEP="$2"
+		[[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || {
+			echo "error: --keep needs a positive integer, not '${KEEP}'" >&2
+			exit 1
+		}
+		;;
+	*) usage ;;
+	esac
+	command -v gh >/dev/null || {
+		echo "error: 'gh' not found on PATH" >&2
+		exit 1
+	}
+	# The upstream remote of the current branch, or origin when the branch
+	# tracks nothing (this track needs no branch of its own).
+	REMOTE=$(upstream_remote)
+	[[ -n "$REMOTE" && "$REMOTE" != . ]] || REMOTE=origin
+	read_default_branch "$REMOTE" || {
+		echo "error: could not read the default branch of ${REMOTE} (git ls-remote --symref ${REMOTE} HEAD failed or named no branch)" >&2
+		[[ -z "$DEFAULT_BRANCH_ERR" ]] || printf '%s\n' "$DEFAULT_BRANCH_ERR" >&2
+		exit 1
+	}
+	git fetch -q --no-tags "$REMOTE" "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/${REMOTE}/${DEFAULT_BRANCH}" || {
+		echo "error: could not fetch ${REMOTE}/${DEFAULT_BRANCH}" >&2
+		exit 1
+	}
+	if git rev-parse -q --verify "refs/heads/${DEFAULT_BRANCH}" >/dev/null &&
+		[[ "$(git rev-list --count "refs/remotes/${REMOTE}/${DEFAULT_BRANCH}..refs/heads/${DEFAULT_BRANCH}")" -gt 0 ]]; then
+		echo "warning: local ${DEFAULT_BRANCH} is ahead of ${REMOTE}/${DEFAULT_BRANCH}; the workflow builds ${REMOTE}/${DEFAULT_BRANCH}, not this tree" >&2
+	fi
+	# Display text only: turn origin into a web URL, or print a generic hint.
+	WEB_URL=$(web_url "$(git remote get-url "$REMOTE" 2>/dev/null || true)")
+	RUN_ARGS=(--ref "$DEFAULT_BRANCH")
+	[[ "$MODE" != --force-unstable ]] || RUN_ARGS+=(-f force=true)
+	[[ -z "$KEEP" ]] || RUN_ARGS+=(-f "keep=${KEEP}")
+	# Not a terminal, so gh prints only the run's URL (and nothing at all when
+	# the API returns no run details); the hint lines it prints on a terminal
+	# stay hidden.
+	DISPATCH_OUT=$(gh workflow run unstable.yml "${RUN_ARGS[@]}")
+	UNSTABLE_SHA=$(git rev-parse --short=7 "refs/remotes/${REMOTE}/${DEFAULT_BRANCH}")
+	[[ -z "$DISPATCH_OUT" ]] || echo "$DISPATCH_OUT"
+	echo "Started the unstable workflow for ${REMOTE}/${DEFAULT_BRANCH} (${UNSTABLE_SHA}). Watch it:"
+	if [[ -n "$WEB_URL" ]]; then
+		echo "  ${WEB_URL}/actions/workflows/unstable.yml"
+	else
+		echo "  (the Actions tab of origin's repository on GitHub)"
+	fi
+	exit 0
+	;;
+esac
 
 # --- Parse arguments ---
 
 BUMP=""
 EXPLICIT_TAG=""
 case "${1:-}" in
+-h | --help) usage 0 ;;
 --major | --minor | --patch) BUMP="${1#--}" ;;
 v[0-9]*)
 	# Must match cliff.toml's tag_pattern and the Makefile's --match glob,
@@ -47,6 +166,7 @@ v[0-9]*)
 	;;
 *) usage ;;
 esac
+(($# == 1)) || usage
 
 # --- Preconditions ---
 

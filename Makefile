@@ -26,7 +26,7 @@ LDFLAGS := -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DA
 # files a commit touches; this list is what `make lint`, and so CI's lint
 # job, checks in full. -x follows the `source` in contrib/promote-stable and
 # contrib/publish-unstable.
-SHELLCHECK_FILES := .envrc contrib/check-commit-msg contrib/check-gofumpt contrib/lib/binary-flake.sh contrib/promote-stable contrib/release contrib/update-vendor-hash scripts/install.sh
+SHELLCHECK_FILES := .envrc contrib/check-commit-msg contrib/check-gofumpt contrib/lib/binary-flake.sh contrib/promote-stable contrib/publish-unstable contrib/release contrib/update-vendor-hash scripts/install.sh
 
 .PHONY: deps fmt lint test race check hooks build cross-compile changelog release-notes
 
