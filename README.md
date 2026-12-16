@@ -34,15 +34,29 @@ installer script itself.
 Or install the same release binary with Nix:
 
 ```sh
-nix profile install github:procrastivity/clast/stable
+nix profile add 'github:procrastivity/clast/stable'
 ```
 
 `stable` names the latest release. To pin one release, use its
 `bin-vX.Y.Z` tag, for example
-`nix profile install github:procrastivity/clast/bin-v0.1.0`. Both hold a
+`nix profile add 'github:procrastivity/clast/bin-v0.1.0'`. Both hold a
 generated flake that installs the release's prebuilt binary (Linux amd64,
 macOS arm64), so Nix compiles nothing. `contrib/promote-stable` writes
-them after each release. The `vX.Y.Z` tags and `main` build from source.
+them after each release. `nix profile upgrade clast` moves a `stable`
+install to the newest release. The `vX.Y.Z` tags and `main` build from
+source.
+
+To follow `main` between releases, install the newest unstable build. It
+is a prebuilt binary, not a release:
+
+```sh
+nix profile add 'github:procrastivity/clast/unstable'
+```
+
+Only the newest 10 unstable builds stay downloadable. A pin to an older
+`unstable` commit stops working when its build is pruned, so pin `stable`
+or a `bin-vX.Y.Z` tag when a pin must last. Every Nix ref uses the path
+form `github:procrastivity/clast/<ref>`, not `?ref=<ref>`.
 
 Then, as a separate step, project clast into your agent harnesses:
 
@@ -108,10 +122,13 @@ make check        # lint + test
 make hooks        # pre-commit, both stages
 ```
 
-Version stamps come from release tags (`git describe --match 'v[0-9]*'`);
-pushing an annotated `vX.Y.Z` tag is the only human release action.
+Version stamps come from `vX.Y.Z` release tags (`git describe --match
+'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*[!0-9.]*'`); an untagged checkout
+stamps `dev`. Pushing an annotated `vX.Y.Z` tag is the only human release
+action.
 `contrib/release --minor` (or `--major`, `--patch`, `vX.Y.Z`) gates,
-tags with the generated notes, and pushes. See
+tags with the generated notes, and pushes. `contrib/release --unstable`
+starts an unstable build of `main`. See
 [docs/release.md](docs/release.md). CHANGELOG.md is generated per
 release, never committed.
 
