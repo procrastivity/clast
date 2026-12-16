@@ -127,8 +127,9 @@ Version stamps come from `vX.Y.Z` release tags (`git describe --match
 stamps `dev`. Pushing an annotated `vX.Y.Z` tag is the only human release
 action.
 `contrib/release --minor` (or `--major`, `--patch`, `vX.Y.Z`) gates,
-tags with the generated notes, and pushes. `contrib/release --unstable`
-starts an unstable build of `main`. See
+tags with the generated notes, pushes, and watches the release run.
+`contrib/release --unstable` starts an unstable build of `main` and
+watches it. See
 [docs/release.md](docs/release.md). CHANGELOG.md is generated per
 release, never committed.
 

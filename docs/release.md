@@ -28,7 +28,7 @@ The workflow runs only for a plain `vX.Y.Z` tag. A tag such as
 ## Cutting a release
 
 `contrib/release` makes the tag push repeatable (toolsmith T33). Run it
-from a clean `main` in the dev shell:
+from a clean `main` in the dev shell, with `gh` logged in:
 
 ```sh
 contrib/release --minor      # or --major, --patch, or an explicit vX.Y.Z
@@ -37,21 +37,85 @@ contrib/release --minor      # or --major, --patch, or an explicit vX.Y.Z
 The driver does these steps:
 
 1. It checks that the tools are on `PATH` and that the tree is clean.
-2. It reads the latest release tag with `git describe --tags --match
-   'v[0-9]*' --abbrev=0` and computes the next tag. It stops when that
-   tag exists or when there are no commits since the last tag.
-3. It runs `make check`, the local twin of the release gate.
-4. It runs `make release-notes TAG=<tag>` and stops when
-   `dist/RELEASE_NOTES.md` is empty.
-5. It creates the annotated tag with the notes as its message. It uses
+2. It checks the branch (see "Branch checks" below). Every refusal comes
+   before a tag exists and before the gate runs.
+3. It reads the latest release tag with the Makefile's version pair
+   (`git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude
+   'v*[!0-9.]*' --abbrev=0`), so it ignores `rc` and `bin-` tags. Then it
+   computes the next tag. It stops when that tag exists or when there are
+   no commits since the last tag.
+4. It runs `pre-commit run --all-files`, `make check` and `make race`,
+   the local twin of the release gate.
+5. It runs `make release-notes TAG=<tag>` and stops when
+   `dist/RELEASE_NOTES.md` has no text.
+6. It creates the annotated tag with the notes as its message. It uses
    `--cleanup=whitespace`, because the default cleanup deletes the
    `## [x.y.z]` lines.
-6. It pushes the branch, then only the new tag. It never force-pushes.
+7. It pushes the branch, then only the new tag, both to the upstream
+   remote. It never force-pushes. When a push fails, it deletes the local
+   tag and tells you which push failed.
+8. It watches the release run (see "The run watch" below).
+9. For a release from the default branch, it runs
+   `contrib/promote-stable`. That script waits until the release
+   binaries can be downloaded, tags their binary flake `bin-vX.Y.Z`, and
+   moves `stable` to it.
 
 The tag push starts release.yml, which regenerates the release body from
 the same `make release-notes`. To do a release by hand, run `make check`
 and `make release-notes TAG=vX.Y.Z`, then `git tag -a --cleanup=whitespace
 -F dist/RELEASE_NOTES.md vX.Y.Z` and push the tag.
+
+`--major`, `--minor` and `--patch` bump the latest release tag. When no
+release tag is reachable from `HEAD`, they stop. The first release of a
+tool is explicit (`contrib/release v0.0.0`). When release tags exist but
+`HEAD` cannot reach them (a shallow clone, or tags not fetched), the
+message says so. A latest tag that is not `vX.Y.Z` (for example
+`v1.2.3.4`) also stops a bump; give the next tag explicitly.
+
+### Branch checks
+
+The driver reads the upstream of the current branch and the default
+branch of that remote with `git ls-remote`. It fetches nothing. It
+refuses to release in these cases:
+
+- `HEAD` is detached.
+- The branch has no upstream. Set one with `git push -u <remote>
+  <branch>` or `git branch --set-upstream-to=<remote>/<branch>`.
+- The upstream is not the default branch of the remote. `--allow-branch`
+  releases from such a branch (a maintenance branch). `stable` does not
+  move for that release.
+- The branch is behind its upstream, or has diverged from it. Run `git
+  pull --ff-only`. A branch that is ahead passes, because the driver
+  pushes the branch before the tag.
+
+### The run watch
+
+Just before the tag push, the driver records the id of the newest
+release.yml run. After the push, it looks for the release.yml run of the
+tag with a greater id, so an older run of the same commit (from a tag
+that you deleted and cut again) never matches. It prints the run's web
+link and `gh run watch <id>`, then waits with `gh run watch
+--exit-status`.
+
+- When the run passes, the driver runs `contrib/promote-stable --wait
+  120`. Only CDN lag is left.
+- When the run fails, the driver stops with exit status 1. It prints the
+  run link and `gh run view <id> --log-failed`. The tag stays pushed and
+  `stable` does not move. For a release from the default branch, it also
+  prints the command that resumes the release after you fix the run:
+  `contrib/promote-stable --wait 1800 <tag>`.
+
+Ctrl-C stops the watch, not the run. The driver prints the same resume
+command and exits with status 130. Run that command when the run passes.
+
+The driver does not watch, and polls the release assets for up to 1800
+seconds as before, in these cases:
+
+- you give `--no-watch`;
+- `gh` is not on `PATH`, or is not logged in;
+- `gh` cannot find the run;
+- `gh` cannot tell how the run ended (for example, `gh run watch` does
+  not work with a fine-grained token).
 
 ## The unstable track
 
@@ -109,8 +173,14 @@ contrib/release --unstable --keep 5        # also keep only the newest 5
 ```
 
 The driver starts `unstable.yml` on the default branch of the upstream
-remote, prints the link to the run, and exits. It does not tag or push
-anything from your machine. A low `--keep` deletes older builds at once.
+remote, prints the link to the run, and watches the run with `gh run
+watch`. When the run passes, it prints where the new prerelease is and
+exits with status 0. When the run fails, it exits with status 1 and
+prints the run link. Ctrl-C stops the watch, not the run, prints the run
+link and exits with status 130. With `--no-watch`, or when `gh` cannot
+find the run, the driver prints the link and exits. It does not tag or
+push anything from your machine. A low `--keep` deletes older builds at
+once.
 You can also start the workflow from the Actions tab, with the same
 `force` and `keep` inputs. The workflow refuses any branch but `main`.
 
@@ -223,8 +293,8 @@ facts follow:
 - Until that release, `releases/latest` resolves to the legacy `v0.0.8`,
   which has no `clast-install.sh`. The curl command above returns 404.
 
-So the first release of this history must use a tag above `v0.0.8`, for
-example `v0.1.0`. The `v0.0.x` names already exist. With no release tag
-on `main`, `contrib/release` counts from `v0.0.0`, so use `--minor` or
-an explicit `v0.1.0`. `--patch` computes `v0.0.1`, which exists, and the
-driver stops before it runs the gate.
+So the first release of this history had to use a tag above `v0.0.8`.
+It was `v0.1.0`, and the bump flags count from the newest tag on `main`
+since then. In a clone where `HEAD` cannot reach a release tag of this
+history, `contrib/release` sees the legacy tags out of reach and stops
+the bump flags. It does not count from `v0.0.0`.

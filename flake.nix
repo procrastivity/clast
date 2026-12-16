@@ -69,6 +69,7 @@
             gnumake
             pre-commit
             shellcheck
+            jq
           ];
 
           # stderr, not stdout: `nix develop --command clast manifest
