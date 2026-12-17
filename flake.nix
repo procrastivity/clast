@@ -26,7 +26,7 @@
           inherit version;
           src = ./.;
           # Run `make deps` after changing dependencies to update this hash.
-          vendorHash = "sha256-EYewBNgv5PCS9BRmlk7AMaQPw1WbkTRfPFWA7Haq+yQ=";
+          vendorHash = "sha256-rNuxwCnqTJw0/HSYpuzBAMeBOmPnLocBqHbm4M5Fiik=";
 
           env.CGO_ENABLED = 0;
 

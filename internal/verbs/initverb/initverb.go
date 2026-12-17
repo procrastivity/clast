@@ -82,18 +82,11 @@ type Result struct {
 // the project it belongs to, resolve this clone's label through the M16
 // ladder, and register it.
 func Run(ctx context.Context, root, dir string, opts Options) (Result, error) {
-	commonDir, err := registry.CommonDir(ctx, dir)
+	clone, err := registry.Locate(ctx, dir)
 	if err != nil {
 		return Result{}, notAGitRepo(dir, err)
 	}
-	gitDir, err := registry.GitDir(ctx, dir)
-	if err != nil {
-		return Result{}, notAGitRepo(dir, err)
-	}
-	worktree := ""
-	if gitDir != commonDir {
-		worktree = filepath.Base(gitDir)
-	}
+	commonDir, worktree := clone.CommonDir, clone.Worktree
 
 	machine, err := journal.Hostname()
 	if err != nil {
