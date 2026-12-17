@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/procrastivity/remotekey"
 	"github.com/spf13/cobra"
 
 	"github.com/procrastivity/clast/internal/clasterr"
@@ -98,6 +99,15 @@ func label(ctx context.Context, root, dir string, args []string) (string, error)
 	return args[0], nil
 }
 
+// adopt is the one explicit write of a project's stored remote key. A
+// keyless project adopts its identity remote, normalized by
+// remotekey.Normalize. A keyed project whose stored key is legacy (it still
+// carries a port; remotekey.Rekey changes it) is rewritten to the current
+// key. Either write refuses with refusal.repo-key-conflict when another
+// project already has that key (compared through registry.CurrentKey). A
+// stored key that is current is reported and left as is; one Rekey refuses
+// is validation.unparseable-remote. A stored key that differs from the
+// identity remote now is never rebound.
 func adopt(ctx context.Context, root, dir string, _ []string) (string, error) {
 	view, _, err := registry.Load(root)
 	if err != nil {
@@ -120,7 +130,7 @@ func adopt(ctx context.Context, root, dir string, _ []string) (string, error) {
 	}
 	project := candidates[0].Project
 	if project.Remote != "" {
-		return project.Remote, nil
+		return rekeyStored(root, view, project)
 	}
 	remotes, err := registry.Remotes(ctx, dir)
 	if err != nil {
@@ -134,14 +144,15 @@ func adopt(ctx context.Context, root, dir string, _ []string) (string, error) {
 	if !ok {
 		return "", clasterr.New("validation.no-identity-remote", fmt.Sprintf("no remote named %q is available for adoption", name))
 	}
-	remote, err := registry.NormalizeRemote(raw)
+	remote, err := remotekey.Normalize(raw)
 	if err != nil {
 		return "", clasterr.New("validation.unparseable-remote", err.Error())
 	}
-	for _, p := range view.Projects {
-		if p.Project.Remote == remote && p.Project.ID != project.ID {
-			return "", clasterr.New("refusal.repo-key-conflict", fmt.Sprintf("refused — remote %q is already claimed by project %s", remote, p.Project.ID))
-		}
+	if remotekey.CompareAdoption(project.Remote, remote) != remotekey.AdoptionAdopt {
+		return project.Remote, nil
+	}
+	if err := keyConflict(view, project, remote); err != nil {
+		return "", err
 	}
 	project.Remote = remote
 	project.IdentityRemote = name
@@ -149,6 +160,38 @@ func adopt(ctx context.Context, root, dir string, _ []string) (string, error) {
 		return "", err
 	}
 	return remote, nil
+}
+
+// rekeyStored is adopt's keyed path: it rewrites a legacy stored key to the
+// current key remotekey.Rekey gives, and reports a current key unchanged.
+func rekeyStored(root string, view registry.View, project journal.Project) (string, error) {
+	current, changed, err := remotekey.Rekey(project.Remote)
+	if err != nil {
+		return "", clasterr.New("validation.unparseable-remote",
+			fmt.Sprintf("stored remote key %q of project %q cannot be read: %v", project.Remote, project.Slug, err))
+	}
+	if !changed {
+		return project.Remote, nil
+	}
+	if err := keyConflict(view, project, current); err != nil {
+		return "", err
+	}
+	project.Remote = current
+	if err := journal.WriteProject(root, project.Slug, project); err != nil {
+		return "", err
+	}
+	return current, nil
+}
+
+// keyConflict refuses when a project other than project already has key,
+// comparing each stored key through registry.CurrentKey.
+func keyConflict(view registry.View, project journal.Project, key string) error {
+	for _, p := range view.Projects {
+		if p.Project.ID != project.ID && registry.CurrentKey(p.Project.Remote) == key {
+			return clasterr.New("refusal.repo-key-conflict", fmt.Sprintf("refused — remote %q is already claimed by project %s", key, p.Project.ID))
+		}
+	}
+	return nil
 }
 
 func relink(ctx context.Context, root, dir string, args []string) (string, error) {
@@ -180,7 +223,7 @@ func relink(ctx context.Context, root, dir string, args []string) (string, error
 		}
 		normalized := make(map[string]bool)
 		for _, raw := range remotes {
-			r, e := registry.NormalizeRemote(raw)
+			r, e := remotekey.Normalize(raw)
 			if e == nil {
 				normalized[r] = true
 			}
@@ -192,7 +235,7 @@ func relink(ctx context.Context, root, dir string, args []string) (string, error
 		sort.Strings(remoteKeys)
 		for _, r := range remoteKeys {
 			for _, p := range view.Projects {
-				if p.Project.Remote == r {
+				if registry.CurrentKey(p.Project.Remote) == r {
 					for _, c := range p.Clones {
 						if c.Machine == machine && c.Label == args[0] {
 							candidates = append(candidates, locatedClone{Project: p.Project, Clone: c})

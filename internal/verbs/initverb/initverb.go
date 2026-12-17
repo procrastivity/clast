@@ -21,6 +21,10 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/procrastivity/remotekey"
 
 	"github.com/procrastivity/clast/internal/clasterr"
 	"github.com/procrastivity/clast/internal/journal"
@@ -130,7 +134,11 @@ func Run(ctx context.Context, root, dir string, opts Options) (Result, error) {
 	var project journal.Project
 	projectFound := false
 	if remoteURL != "" {
-		if p, ok := findProjectByRemote(view, remoteURL); ok {
+		p, ok, err := findProjectByRemote(view, remoteURL)
+		if err != nil {
+			return Result{}, err
+		}
+		if ok {
 			project, projectFound = p, true
 		}
 	}
@@ -196,7 +204,10 @@ func notAGitRepo(dir string, err error) error {
 }
 
 // resolveIdentityRemote implements M15's identity-remote rule, ported from
-// wip's internal/tiers/init.go initNewClone: zero remotes at all is the
+// wip's internal/tiers/init.go initNewClone. The identity remote's URL
+// becomes a key through remotekey.Normalize (port dropped, host
+// lowercased, path case kept); a URL it refuses is
+// validation.unparseable-remote with remotekey's reason. Zero remotes at all is the
 // unambiguous local-only case (decisions.md item 3) — no refusal, "" comes
 // back regardless of identityFlag, and identityName is still recorded
 // (matches wip's TestInit_LocalOnly: IdentityRemote is stamped even with no
@@ -229,7 +240,7 @@ func resolveIdentityRemote(ctx context.Context, dir, identityFlag string) (remot
 			"no origin remote and no --identity-remote given; pass --identity-remote <name> to choose which remote provides this project's identity")
 	}
 
-	normalized, err := registry.NormalizeRemote(raw)
+	normalized, err := remotekey.Normalize(raw)
 	if err != nil {
 		return "", "", clasterr.New("validation.unparseable-remote", err.Error())
 	}
@@ -288,13 +299,34 @@ func resolveLabel(cloneDir, labelFlag string, existing []journal.CloneEntry) (st
 	return suggestion, nil
 }
 
-func findProjectByRemote(view registry.View, remote string) (journal.Project, bool) {
+// findProjectByRemote finds the project whose stored key is remote, an
+// observed key from remotekey.Normalize. The stored key is compared through
+// registry.CurrentKey, so a legacy key that still carries a port matches
+// (it is not rewritten here: `clast adopt` does that). Two or more projects
+// with the same current key are a merge that init never resolves by itself
+// — it neither picks one nor creates another — so it refuses with
+// refusal.remote-key-merge, naming every slug.
+func findProjectByRemote(view registry.View, remote string) (journal.Project, bool, error) {
+	var matches []journal.Project
 	for _, p := range view.Projects {
-		if p.Project.Remote == remote {
-			return p.Project, true
+		if registry.CurrentKey(p.Project.Remote) == remote {
+			matches = append(matches, p.Project)
 		}
 	}
-	return journal.Project{}, false
+	switch len(matches) {
+	case 0:
+		return journal.Project{}, false, nil
+	case 1:
+		return matches[0], true, nil
+	}
+	slugs := make([]string, len(matches))
+	for i, p := range matches {
+		slugs[i] = p.Slug
+	}
+	sort.Strings(slugs)
+	return journal.Project{}, false, clasterr.New("refusal.remote-key-merge",
+		fmt.Sprintf("refused — remote key %q matches %d projects (%s); clast has no merge verb, so merge them or remove all but one by hand, then run `clast init` again",
+			remote, len(matches), strings.Join(slugs, ", ")))
 }
 
 func findProjectBySlug(view registry.View, slug string) (journal.Project, bool) {

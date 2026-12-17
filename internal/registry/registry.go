@@ -1,7 +1,7 @@
-// Package registry is clast's pure, dependency-free identity core: remote
-// URL normalization, the clone-label ladder, git common-dir/worktree
-// helpers, and the monotonic ULID generator that mints every Project and
-// Clone id (MODEL.md M15-M17). It does no file I/O of its own — no
+// Package registry is clast's pure identity core: stored remote-key
+// comparison, the clone-label ladder, git common-dir/worktree helpers, and
+// the monotonic ULID generator that mints every Project and Clone id
+// (MODEL.md M15-M17). It does no file I/O of its own — no
 // projects/*.json reads or writes, that stays internal/journal's job — and
 // no resolution or verb logic (locating "the current clone" from a
 // directory is a later step, built on top of this package).
@@ -12,8 +12,12 @@
 // design history this code is ported from); nothing here imports or
 // links wip.
 //
-// remote.go normalizes a remote URL into the natural key M15 keys a
-// Project by (NormalizeRemote). label.go is the label ladder M16 fixes: a
+// The natural key M15 keys a Project by is a remote key, <host>/<path>
+// (no scheme, userinfo or port). github.com/procrastivity/remotekey owns
+// that format: callers turn a remote URL into a key with
+// remotekey.Normalize directly. key.go reads a stored key in the current
+// format (CurrentKey), so a legacy key that still carries a port matches
+// the clones it was recorded for. label.go is the label ladder M16 fixes: a
 // Clone's default label and the two-tier collision suggestion, refusing
 // rather than auto-suffixing (DefaultLabel, SuggestLabel). git.go shells
 // out to git for the two raw facts M15/M17 need — a Clone's common-dir

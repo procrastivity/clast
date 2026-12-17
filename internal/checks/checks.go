@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/procrastivity/remotekey"
 	"github.com/spf13/cobra"
 
 	"github.com/procrastivity/clast/internal/buildinfo"
@@ -101,6 +102,22 @@ const RegistryMovedCloneCode = "advisory.unknown-clone-remote-known"
 // project whose recorded identity remote is now present in the current
 // clone.
 const RegistryAdoptionCode = "advisory.keyless-project-remote-known"
+
+// RemoteKeyLegacyCode is the report-only offer for a project whose stored
+// remote key is legacy: remotekey.Rekey changes it (it still carries a
+// port). `clast adopt`, run in a clone of that project, rewrites it.
+const RemoteKeyLegacyCode = "advisory.legacy-remote-key"
+
+// RemoteKeyMergeCode reports two or more projects that share one current
+// remote key (each stored key read through registry.CurrentKey). init
+// refuses to choose between them (refusal.remote-key-merge); clast has no
+// merge verb and never merges by itself.
+const RemoteKeyMergeCode = "advisory.remote-key-merge"
+
+// RemoteKeyInvalidCode reports a project whose stored remote key
+// remotekey.Rekey refuses; the message gives remotekey's reason. Such a key
+// matches no clone.
+const RemoteKeyInvalidCode = "advisory.invalid-remote-key"
 
 // TargetState is one registered harness target's reported drift state —
 // the per-target fact doctor's --json and text output carry beside
@@ -393,8 +410,11 @@ func driftFinding(harnessName, dir string, state harness.State) Finding {
 // RegistryFindings is the report-only registry check. A keyless project with
 // its recorded identity remote present gets an adoption offer. A known remote
 // on an unknown common-dir gets a relink-or-init offer, naming concrete local
-// clone IDs when available. Neither case writes anything; the user must make
-// the choice explicitly.
+// clone IDs when available. Remote URLs become keys through
+// remotekey.Normalize, and stored keys are compared through
+// registry.CurrentKey, so a legacy stored key still matches. Neither case
+// writes anything; the user must make the choice explicitly. A stored key
+// that differs from the identity remote now is not reported.
 func RegistryFindings(ctx context.Context, root, dir string) ([]Finding, error) {
 	common, err := tierregistry.CommonDir(ctx, dir)
 	if err != nil {
@@ -425,7 +445,7 @@ func RegistryFindings(ctx context.Context, root, dir string) ([]Finding, error) 
 		findings := make([]Finding, 0, len(current))
 		seen := make(map[string]bool)
 		for _, p := range current {
-			if p.Project.Remote != "" || seen[p.Project.ID] {
+			if seen[p.Project.ID] {
 				continue
 			}
 			seen[p.Project.ID] = true
@@ -437,8 +457,8 @@ func RegistryFindings(ctx context.Context, root, dir string) ([]Finding, error) 
 			if !ok {
 				continue
 			}
-			remote, e := tierregistry.NormalizeRemote(raw)
-			if e != nil {
+			remote, e := remotekey.Normalize(raw)
+			if e != nil || remotekey.CompareAdoption(p.Project.Remote, remote) != remotekey.AdoptionAdopt {
 				continue
 			}
 			findings = append(findings, Finding{
@@ -459,13 +479,13 @@ func RegistryFindings(ctx context.Context, root, dir string) ([]Finding, error) 
 	matchedProjects := make(map[string]bool)
 	var findings []Finding
 	for _, n := range names {
-		r, e := tierregistry.NormalizeRemote(remotes[n])
+		r, e := remotekey.Normalize(remotes[n])
 		if e != nil || matchedRemotes[r] {
 			continue
 		}
 		matchedRemotes[r] = true
 		for _, p := range view.Projects {
-			if p.Project.Remote != r || matchedProjects[p.Project.ID] {
+			if tierregistry.CurrentKey(p.Project.Remote) != r || matchedProjects[p.Project.ID] {
 				continue
 			}
 			matchedProjects[p.Project.ID] = true
@@ -487,6 +507,65 @@ func RegistryFindings(ctx context.Context, root, dir string) ([]Finding, error) 
 			}
 			findings = append(findings, Finding{Code: RegistryMovedCloneCode, Message: message})
 		}
+	}
+	return findings, nil
+}
+
+// RemoteKeyFindings is the report-only, journal-wide check of every
+// project's stored remote key. It does not read the current directory and
+// writes nothing. A key remotekey.Rekey refuses is reported with its reason
+// (RemoteKeyInvalidCode); a legacy key Rekey changes is reported with its
+// current form and `clast adopt` as the remedy (RemoteKeyLegacyCode); two or
+// more projects whose stored keys share one registry.CurrentKey are
+// reported together (RemoteKeyMergeCode). Keyless projects are skipped.
+func RemoteKeyFindings(root string) ([]Finding, error) {
+	view, _, err := tierregistry.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	projects := make([]journal.Project, 0, len(view.Projects))
+	for _, p := range view.Projects {
+		if p.Project.Remote != "" {
+			projects = append(projects, p.Project)
+		}
+	}
+	sort.Slice(projects, func(i, j int) bool { return projects[i].Slug < projects[j].Slug })
+
+	var findings []Finding
+	byKey := make(map[string][]string)
+	var keys []string
+	for _, p := range projects {
+		current, changed, e := remotekey.Rekey(p.Remote)
+		switch {
+		case e != nil:
+			findings = append(findings, Finding{
+				Code:    RemoteKeyInvalidCode,
+				Message: fmt.Sprintf("found: project %q has stored remote key %q, which cannot be read: %v; it matches no clone", p.Slug, p.Remote, e),
+			})
+		case changed:
+			findings = append(findings, Finding{
+				Code: RemoteKeyLegacyCode,
+				Message: fmt.Sprintf("found: project %q has legacy stored remote key %q; its current key is %q; run `clast adopt` in a clone of that project to rewrite it",
+					p.Slug, p.Remote, current),
+			})
+		}
+		key := tierregistry.CurrentKey(p.Remote)
+		if _, ok := byKey[key]; !ok {
+			keys = append(keys, key)
+		}
+		byKey[key] = append(byKey[key], p.Slug)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		slugs := byKey[key]
+		if len(slugs) < 2 {
+			continue
+		}
+		findings = append(findings, Finding{
+			Code: RemoteKeyMergeCode,
+			Message: fmt.Sprintf("found: projects %s share remote key %q; `clast init` refuses to choose between them and there is no automatic merge; merge them or remove all but one by hand",
+				strings.Join(slugs, ", "), key),
+		})
 	}
 	return findings, nil
 }

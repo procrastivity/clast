@@ -61,7 +61,12 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 				}
 				findings = append(findings, fs...)
 			}
-			fs, err := unregisteredFindings(cfg, journalRoot, since)
+			fs, err := checks.RemoteKeyFindings(journalRoot)
+			if err != nil {
+				return err
+			}
+			findings = append(findings, fs...)
+			fs, err = unregisteredFindings(cfg, journalRoot, since)
 			if err != nil {
 				return err
 			}
