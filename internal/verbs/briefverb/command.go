@@ -40,10 +40,13 @@ type jsonPayload struct {
 // locator (id or slug); omitted, the project defaults from the cwd (the
 // whereami path, V10) — both resolved by internal/verbs/brief's own Run,
 // reused here rather than re-implemented (this package's own doc comment).
-// There is no --since here: V9/V10's top-level usage table names only the
-// positional; the `since` config key still bounds "recent" the same way it
-// does for `plumbing brief`, just with no per-call override at this tier.
+// It carries `--since`, the same per-call override `plumbing brief` has,
+// by owner decision 2026-12-17 (Matter window-overrides, which reverses
+// V9/V10's earlier positional-only usage at this tier). Unset, the `since`
+// config key still bounds "recent" the same way it does for `plumbing
+// brief`.
 func Command(streams *iostreams.Streams) *cobra.Command {
+	var since string
 	cmd := &cobra.Command{
 		Use:   "brief [<project>]",
 		Short: "working brief for a project (shape, flows/brief.md)",
@@ -55,7 +58,9 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"(refusal.unknown-clone, naming `clast init`), a cwd outside any git repository is " +
 			"validation.not-a-git-repo. When there is nothing to brief from (no curated entries, " +
 			"breadcrumbs, or sessions), brief reports that and stops — no LLM call is made, and no " +
-			"llm configuration is required for that case. Read only: brief writes nothing, anywhere.",
+			"llm configuration is required for that case. \"Recent\" curated entries are bounded by " +
+			"the since window: --since <-Nd|-Nw|all> sets it for one run (default: the since config " +
+			"key, V31). Read only: brief writes nothing, anywhere.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())
@@ -87,11 +92,17 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				return clasterr.New("validation.config", fmt.Sprintf("resolving the since config key: %v", err))
 			}
 			now := time.Now()
-			// No --since flag at this tier (V9/V10): always resolve the
+			// --since (Matter window-overrides); unset, it resolves the
 			// config-key default, the same call `plumbing brief` makes when
 			// its own --since is left at its flag default ("").
-			sinceBound, err := query.ResolveSince("", defaultSince, cutoff, now)
+			sinceBound, err := query.ResolveSince(since, defaultSince, cutoff, now)
 			if err != nil {
+				// A bad --since value is a usage error (plain error, exit
+				// 2), the same as `plumbing brief --since`; a bad since
+				// config value stays validation.config.
+				if since != "" {
+					return err
+				}
 				return clasterr.New("validation.config", fmt.Sprintf("resolving the since window: %v", err))
 			}
 			today := cutoff.DayOf(now)
@@ -146,6 +157,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		},
 	}
 
+	cmd.Flags().StringVar(&since, "since", "", "restrict recent curated entries to sessions on or after this window (-Nd, -Nw, or all; default: the since config key)")
 	surface.Annotate(cmd, surface.LLM)
 	return cmd
 }

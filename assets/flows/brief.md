@@ -16,7 +16,9 @@ an unregistered cwd or one outside any git repository surfaces as a
 refusal from the verb itself, not a flow decision. The payload carries,
 for the resolved project: recent curated entries grouped by workspace
 (current workspace hoisted first, capped 3 per group / 8 total), today's
-breadcrumbs, today's sessions, and `empty`.
+breadcrumbs, today's sessions, and `empty`. "Recent" is the `since`
+config key (shipped as `-14d`); when the user asks for a wider look
+back, pass `--since <-Nd|-Nw|all>`.
 
 ## §2 — Stop on an empty payload
 

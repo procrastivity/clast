@@ -20,14 +20,18 @@ import (
 )
 
 // Command constructs the top-level `clast wake [--auto]` verb (SURFACE
-// V9): the wake shape's verb form. There is no `--since` flag at this
-// tier — the step brief's own usage line (`clast wake [--auto] [--json]
-// [-v]`) names none — so the working set always resolves the `since`
-// config key's default, the same call `plumbing wake` makes when its own
-// `--since` is left at its flag default (briefverb's own no-`--since`
-// posture, repeated here for the same reason).
+// V9): the wake shape's verb form. It carries `--since`, the same flag
+// `plumbing wake` has, by owner decision 2026-12-17 (Matter
+// window-overrides, which reverses V9's earlier no-`--since` posture at
+// this tier). Unset, the working set still resolves the `since` config
+// key's default, the same call `plumbing wake` makes when its own
+// `--since` is left at its flag default. The flag sits on the shared
+// command, so `--auto` and interactive runs both honour it.
 func Command(streams *iostreams.Streams) *cobra.Command {
-	var auto bool
+	var (
+		auto  bool
+		since string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "wake [--auto]",
@@ -47,7 +51,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"pass — qualifying drafts are accepted automatically, and nothing is ever dismissed or " +
 			"promoted in this mode; a draft that fails to generate is skipped with a stderr diagnostic, " +
 			"never a silent drop. An empty working set needs no llm configuration — no endpoint call " +
-			"is ever made for it.",
+			"is ever made for it. The working set is limited to sessions inside the since window: " +
+			"--since <-Nd|-Nw|all> sets it for one run (default: the since config key, V31).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			flags := cliflags.FromContext(cmd.Context())
@@ -70,8 +75,14 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				return clasterr.New("validation.config", fmt.Sprintf("resolving the since config key: %v", err))
 			}
 			now := time.Now()
-			sinceBound, err := query.ResolveSince("", defaultSince, cutoff, now)
+			sinceBound, err := query.ResolveSince(since, defaultSince, cutoff, now)
 			if err != nil {
+				// A bad --since value is a usage error (plain error, exit
+				// 2), the same as `plumbing wake --since`; a bad since
+				// config value stays validation.config.
+				if since != "" {
+					return err
+				}
 				return clasterr.New("validation.config", fmt.Sprintf("resolving the since window: %v", err))
 			}
 
@@ -148,6 +159,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 
 	cmd.Flags().BoolVar(&auto, "auto", false,
 		"non-interactive: accept drafts at or above wake.auto_min_chars, skip the rest, never dismiss or promote")
+	cmd.Flags().StringVar(&since, "since", "", "restrict to sessions on or after this recent window (-Nd, -Nw, or all; default: the since config key)")
 
 	// OutputSchema stays unfilled (C3.7: no consumer yet) — the same
 	// no-speculative-schema posture briefverb's and retroverb's own

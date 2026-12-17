@@ -23,9 +23,10 @@ import (
 // Command constructs the top-level `clast retro [<day>]` verb (SURFACE
 // V11): the retro shape's verb form. <day> and --since mirror `plumbing
 // retro`'s own surface exactly (day/--since resolution posture, task
-// brief) — retroplumbing.DefaultDayArg/ResolveWindowStart are plumbing
-// retro's own exported default/composition (llm-verbs seal sweep nit: no
-// longer hand-copied here — the wake.ConfiguredAutoMinChars precedent).
+// brief) — retroplumbing.ConfiguredDefaultDay/ResolveWindowStart are
+// plumbing retro's own exported default/composition (llm-verbs seal
+// sweep nit: no longer hand-copied here — the
+// wake.ConfiguredAutoMinChars precedent).
 func Command(streams *iostreams.Streams) *cobra.Command {
 	var since string
 	var days int
@@ -39,7 +40,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		Long: "retro renders a project→day retrospective: for each project active on the target day " +
 			"(or window), its sessions, its curated entries condensed into short summaries, and its " +
 			"breadcrumbs. <day> is the V5 day grammar (YYYY-MM-DD, today, yesterday, -Nd); default: " +
-			"yesterday. --since <duration> widens the single day into a window ending at <day> (-Nd or " +
+			"the retro.default_day config key (today, yesterday, or -Nd; shipped default yesterday). " +
+			"--since <duration> widens the single day into a window ending at <day> (-Nd or " +
 			"-Nw; never \"all\" — the window is always anchored to a fixed day, the same posture " +
 			"`plumbing retro` takes). --days N is the same window counted in days (N days ending at " +
 			"<day>; --days 15 is --since -14d; not with --since). Every session with a curated entry " +
@@ -88,14 +90,18 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				return err
 			}
 
-			dayArg := retroplumbing.DefaultDayArg
-			if len(args) == 1 {
-				dayArg = args[0]
-			}
-
 			cfg, err := config.Load()
 			if err != nil {
 				return clasterr.New("validation.config", fmt.Sprintf("loading config: %v", err))
+			}
+			// The positional wins; retro.default_day is read (and
+			// validated) only when it is the day actually used — plumbing
+			// retro's own posture, via its own exported reader.
+			var dayArg string
+			if len(args) == 1 {
+				dayArg = args[0]
+			} else if dayArg, err = retroplumbing.ConfiguredDefaultDay(cfg); err != nil {
+				return clasterr.New("validation.config", fmt.Sprintf("resolving retro.default_day: %v", err))
 			}
 			root, err := journal.Root(cfg)
 			if err != nil {

@@ -4,8 +4,9 @@
 # (C5.2). CLAST_JOURNAL_DIR exists solely as a C2.6 test seam.
 journal_dir: ""            # empty = $XDG_DATA_HOME/clast/journal (M6)
 day_cutoff: "04:00"        # M8
-since: "-14d"              # the recent window: sessions default,
-                           #   wake working set (V7/V17)
+since: "-14d"              # the recent window: default for sessions,
+                           #   wake, brief and doctor (V7/V17/V31);
+                           #   --since <-Nd|-Nw|all> overrides it per run
 capture:
   auto_dismiss_noop: true  # M3
   exclude: []              # implemented source names a bare sweep skips
@@ -16,6 +17,9 @@ capture:
   #   auto: true           #   (network) source to every bare sweep
 wake:
   auto_min_chars: 60
+retro:
+  default_day: yesterday   # bare `retro` ends its window here:
+                           #   today, yesterday, or -Nd
 llm:
   base_url: ""             # OpenAI-compatible endpoint (V12)
   model: ""

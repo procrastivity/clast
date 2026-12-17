@@ -14,8 +14,9 @@ resuming one project (brief) or curating fresh sessions (wake). It
 renders a document; it never writes anything back into the journal.
 
 Read `clast plumbing asset flows/retro.md` and follow it exactly as
-written. The flow names the one plumbing call this shape needs, defaults
-the day to yesterday when none is named, and describes how to summarize
+written. The flow names the one plumbing call this shape needs, takes
+the default day from the `retro.default_day` config key (yesterday unless
+the user set it) when none is named, and describes how to summarize
 each curated session and fold the result into the rendered document. Do
 not reconstruct the flow from memory or invent a different default
 window — the asset is the one place this shape is defined.

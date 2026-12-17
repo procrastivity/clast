@@ -8,7 +8,9 @@ renders a document, it does not curate.
 
 ## §1 — Gather the window
 
-Run `clast plumbing retro --json`, which defaults `<day>` to yesterday;
+Run `clast plumbing retro --json`, which defaults `<day>` to the
+`retro.default_day` config key (`today`, `yesterday` or `-Nd`; shipped
+as `yesterday`);
 optionally name a different day: `clast plumbing retro <day> --json`,
 where `<day>` is the V5 day grammar (`YYYY-MM-DD`, `today`, `yesterday`,
 `-Nd`). `--days N` widens the single day into the N days ending at
