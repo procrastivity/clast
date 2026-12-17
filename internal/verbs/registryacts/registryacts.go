@@ -31,7 +31,7 @@ func LabelCommand(s *iostreams.Streams) *cobra.Command {
 
 // AdoptCommand constructs the top-level `clast adopt` act.
 func AdoptCommand(s *iostreams.Streams) *cobra.Command {
-	return command(s, "adopt", "adopt this project's recorded identity remote (human-only)", cobra.NoArgs, adopt)
+	return command(s, "adopt", "adopt this project's identity remote, or rewrite a legacy remote key (human-only)", cobra.NoArgs, adopt)
 }
 
 // RelinkCommand constructs the top-level `clast relink` act.
