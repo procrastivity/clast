@@ -29,6 +29,7 @@ import (
 // same pattern manifest/install use — so checks.HarnessTargets reads the
 // manifest every verb ultimately registered on it.
 func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Command) *cobra.Command {
+	var since string
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "diagnose this host's clast installation",
@@ -60,7 +61,7 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 				}
 				findings = append(findings, fs...)
 			}
-			fs, err := unregisteredFindings(cfg, journalRoot)
+			fs, err := unregisteredFindings(cfg, journalRoot, since)
 			if err != nil {
 				return err
 			}
@@ -101,15 +102,18 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 			return findingsError(findings)
 		},
 	}
+	cmd.Flags().StringVar(&since, "since", "", "window of sessions the unregistered-cwd check scans (-Nd, -Nw, or all; default: the since config key)")
 	surface.Annotate(cmd, surface.Plumbing)
 	return cmd
 }
 
 // unregisteredFindings runs checks.UnregisteredCwdFindings over this
-// machine's sessions in the default recent window: the since config key
-// (query.ConfiguredSince, the same default wake, brief and sessions use),
-// bucketed by the day_cutoff config key.
-func unregisteredFindings(cfg config.Config, journalRoot string) ([]checks.Finding, error) {
+// machine's sessions in a recent window, bucketed by the day_cutoff config
+// key. sinceFlag is doctor's own --since value (owner decision 2026-12-17,
+// Matter window-overrides); unset (""), the window is the since config key
+// (query.ConfiguredSince, the same default wake, brief and sessions use).
+// The flag scopes only this check: no other doctor check reads a window.
+func unregisteredFindings(cfg config.Config, journalRoot, sinceFlag string) ([]checks.Finding, error) {
 	machine, err := journal.Hostname()
 	if err != nil {
 		return nil, err
@@ -122,7 +126,7 @@ func unregisteredFindings(cfg config.Config, journalRoot string) ([]checks.Findi
 	if err != nil {
 		return nil, err
 	}
-	since, err := query.ResolveSince("", defaultSince, cutoff, time.Now())
+	since, err := query.ResolveSince(sinceFlag, defaultSince, cutoff, time.Now())
 	if err != nil {
 		return nil, err
 	}

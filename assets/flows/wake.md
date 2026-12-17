@@ -12,8 +12,11 @@ Run `clast plumbing wake --json`. The payload is the working set: every
 session in state `captured`, plus every `curated` session that is stale
 (its transcript grew since curation), project-grouped then chronological
 within each group. A curated-and-fresh or dismissed session never
-appears here. If the working set is empty, report that there is nothing
-to curate and stop.
+appears here. The working set holds only sessions in the recent window:
+the `since` config key (shipped as `-14d`). When the user names an older
+or wider window, pass it: `clast plumbing wake --since <-Nd|-Nw|all>
+--json`. If the working set is empty, report that there is nothing to
+curate and stop.
 
 ## §2 — Read each session's context
 

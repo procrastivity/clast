@@ -3,6 +3,7 @@ package retro
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -15,10 +16,14 @@ import (
 	"github.com/procrastivity/clast/internal/surface"
 )
 
-// DefaultDayArg is retro's own default when no positional is given (V8:
-// "default day: yesterday") — journal.ParseDay's own "yesterday" case
-// resolves it against the current instant and cutoff (MODEL M8), the
-// same seam breadcrumbs' --day "today" default already leans on.
+// DefaultDayArg is the shipped value of the retro.default_day config key
+// — the day retro ends its window on when no positional is given. V8
+// fixed it at "default day: yesterday"; the owner decision of 2026-12-17
+// (Matter window-overrides) made it a config key, and V8's fixed day is
+// now only that key's shipped value (config.default.yaml carries the same
+// literal). journal.ParseDay's own "yesterday" case resolves it against
+// the current instant and cutoff (MODEL M8), the same seam breadcrumbs'
+// --day "today" default already leans on.
 //
 // Exported (llm-verbs seal sweep nit): retroverb's own top-level `retro`
 // command shares this exact default (its own Long text names it), so it
@@ -26,6 +31,84 @@ import (
 // same "wake.ConfiguredAutoMinChars precedent" wakeverb already
 // established for the equivalent auto_min_chars value.
 const DefaultDayArg = "yesterday"
+
+// defaultDayConfigSection is the tool-config section retro.default_day
+// lives under.
+const defaultDayConfigSection = "retro"
+
+// ConfiguredDefaultDay reads cfg's merged retro.default_day and returns
+// the day argument a bare retro passes to journal.ParseDay. An absent
+// section, an absent key, nil or "" all mean DefaultDayArg: config.Load
+// merges config.yaml over config.default.yaml one top-level key at a
+// time, so a user `retro:` section without default_day replaces the
+// shipped section whole and must still mean yesterday.
+//
+// Only the relative forms are accepted — "today", "yesterday", "-Nd".
+// A YYYY-MM-DD date is refused even though ParseDay takes it: a fixed
+// date in a config file goes stale the day after it is written, and a
+// retro of that one day forever is never what a default means. Any other
+// value, and a present-but-mistyped section or key, is an error naming
+// the key, never a silent fallback on a config typo — the
+// wake.ConfiguredAutoMinChars posture.
+//
+// Callers read the key only when no positional <day> is given: the
+// positional always wins, and a run that does not use the key does not
+// fail on it either (the same "read only when used" posture retroverb
+// takes for its llm config).
+func ConfiguredDefaultDay(cfg config.Config) (string, error) {
+	raw, present := cfg[defaultDayConfigSection]
+	if !present || raw == nil {
+		return DefaultDayArg, nil
+	}
+
+	// yaml.v3 decodes a nested mapping into its parent map's own type, so
+	// the section arrives as config.Config (not map[string]any) from
+	// config.Load — accept both spellings of the same underlying map.
+	var section map[string]any
+	switch m := raw.(type) {
+	case map[string]any:
+		section = m
+	case config.Config:
+		section = m
+	default:
+		return "", fmt.Errorf("retro: config key %q must be a mapping, got %T", defaultDayConfigSection, raw)
+	}
+
+	const key = defaultDayConfigSection + ".default_day"
+	v, present := section["default_day"]
+	if !present || v == nil {
+		return DefaultDayArg, nil
+	}
+	refused := func(value string) error {
+		return fmt.Errorf(`retro: config key %q value %q is not accepted: want "today", "yesterday", or "-Nd" (a fixed YYYY-MM-DD date goes stale)`, key, value)
+	}
+	// yaml.v3 decodes an unquoted 2026-01-01 as a time.Time, not a
+	// string: refuse it as the date it is, in the form it was written,
+	// not as a type error that hides why.
+	if tm, ok := v.(time.Time); ok {
+		if tm.Equal(time.Date(tm.Year(), tm.Month(), tm.Day(), 0, 0, 0, 0, time.UTC)) {
+			return "", refused(tm.Format(time.DateOnly))
+		}
+		return "", refused(tm.Format(time.RFC3339Nano))
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", fmt.Errorf("retro: config key %q must be a string, got %T", key, v)
+	}
+	switch {
+	case s == "":
+		return DefaultDayArg, nil
+	case s == "today", s == "yesterday":
+		return s, nil
+	case strings.HasSuffix(s, "d"):
+		// journal.ParseDuration owns the -Nd digit grammar ParseDay's
+		// own -Nd case uses; the "d" suffix check keeps -Nw out.
+		if _, err := journal.ParseDuration(s); err == nil {
+			return s, nil
+		}
+	}
+	return "", refused(s)
+}
 
 // sessionSchema/sessionRequired are the session.json fact set every row's
 // --json shape embeds verbatim — brief's/wake's own schema fragment,
@@ -176,7 +259,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		Long: "retro emits the retro shape's project→day document: per project, the window's sessions " +
 			"with state and titles, the entry body for sessions that have one, and the window's " +
 			"breadcrumbs. <day> is the V5 day grammar (YYYY-MM-DD, today, yesterday, -Nd — the same " +
-			"journal.ParseDay every --day flag on this surface already accepts); default: yesterday. " +
+			"journal.ParseDay every --day flag on this surface already accepts); default: the " +
+			"retro.default_day config key (today, yesterday, or -Nd; shipped default yesterday). " +
 			"--since <duration> widens the single day into a window ending at <day> and starting " +
 			"<duration> earlier (-Nd or -Nw; day - duration through day, inclusive) — absent, the " +
 			"window is exactly the one day. --days N is the same window counted in days: N days " +
@@ -203,13 +287,16 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags := cliflags.FromContext(cmd.Context())
 
-			dayArg := DefaultDayArg
-			if len(args) == 1 {
-				dayArg = args[0]
-			}
-
 			cfg, err := config.Load()
 			if err != nil {
+				return err
+			}
+			// The positional wins; retro.default_day is read (and
+			// validated) only when it is the day actually used.
+			var dayArg string
+			if len(args) == 1 {
+				dayArg = args[0]
+			} else if dayArg, err = ConfiguredDefaultDay(cfg); err != nil {
 				return err
 			}
 			root, err := journal.Root(cfg)

@@ -6612,7 +6612,7 @@ func TestRetro_Rollup_EmptyWindow_NoRequests(t *testing.T) {
 // unlike brief/retro, wake's §2 reads the transcript's own content, not
 // just an entry body), at startedAt relative to time.Now() so it falls
 // inside the top-level `wake` verb's own default `since` window (-14d,
-// V9 exposes no --since flag at all).
+// the since config key; e2e_since_flag_test.go covers its --since flag).
 func wakeSessionWithTranscript(t *testing.T, root, shard string, key journal.SessionKey, startedAt time.Time) {
 	t.Helper()
 	if err := journal.WriteSession(root, shard, key, journal.Session{
