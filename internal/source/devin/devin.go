@@ -5,7 +5,7 @@
 // deterministic rows-as-JSON export (devin-export-v1) of one session's
 // rows — the whole message forest, tool-call state, prompt history, and
 // subagent heads — under a single read-only transaction. The parsing
-// is ported-and-diverged from duo's devin store reader (S5, HANDOFF §7):
+// is ported-and-diverged from duo's devin store reader (S5):
 // same mode=ro open, same main_chain_id→root walk, but this package
 // exports native rows rather than reconstructing turns, because the
 // artifact — not a projection — is the captured evidence.

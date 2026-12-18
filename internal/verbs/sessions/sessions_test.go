@@ -142,7 +142,7 @@ func TestRun_FilterAppliesBeforeSort(t *testing.T) {
 	_ = newer
 }
 
-// TestRun_TornEntryMD_ListsRowWithoutTitle covers MODEL §7's tolerant-read
+// TestRun_TornEntryMD_ListsRowWithoutTitle covers engineering/architecture/sources.md's tolerant-read
 // posture (`doctor` reports journal health, not listings): a curated
 // session whose entry.md fails to parse must not kill the whole listing —
 // it still lists, just without a title, alongside otherwise-healthy

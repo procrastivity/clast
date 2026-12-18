@@ -216,7 +216,7 @@ func writeJSON(streams *iostreams.Streams, s Summary) error {
 }
 
 // writeHuman renders flows/wake.md §7's closing summary — no byte promise
-// (HANDOFF §8): sessions curated/dismissed/skipped, across however many
+// for human output: sessions curated/dismissed/skipped, across however many
 // projects were touched, plus counts of anything promoted; Auto mode
 // additionally reports the below-threshold subset (the Auto mode
 // section's own extra line).

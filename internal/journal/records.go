@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// Every type below is one MODEL §4 document (or, for Breadcrumb, one
+// Every type below is one engineering/specs/breadcrumbs.md document (or, for Breadcrumb, one
 // JSONL line within breadcrumbs/…). Field names and nullability match the
-// MODEL §4 JSON examples exactly — they are the schemas. Whole-document
-// writes go through writeDocument (temp-file-and-rename, MODEL §4/M5);
+// engineering/specs/breadcrumbs.md JSON examples exactly — they are the schemas. Whole-document
+// writes go through writeDocument (temp-file-and-rename, engineering/architecture/journal-store.md/M5);
 // reads go through readDocument, which returns (zero, false, nil) for a
 // missing file, never an error (the step-01 posture, carried through
 // here).
@@ -18,7 +18,7 @@ import (
 // SessionProject is session.json's "project" field: the project this
 // session ran in, resolved and frozen at capture time. A later slug
 // rename does not rewrite history — Slug and Label are the names in
-// effect when this session was captured, not a live lookup (MODEL §4,
+// effect when this session was captured, not a live lookup (engineering/architecture/journal-store.md,
 // M15).
 type SessionProject struct {
 	ID    string `json:"id"`
@@ -60,9 +60,9 @@ func (t TranscriptFingerprint) ArtifactName() string {
 	return defaultTranscriptArtifact
 }
 
-// Session is session.json, capture-owned (MODEL §4). Project is a pointer
+// Session is session.json, capture-owned (engineering/specs/capture.md). Project is a pointer
 // because a captured session need not belong to a registered project (a
-// judgment call: MODEL §4's example always shows one, but nothing in §3-6
+// judgment call: engineering/specs/capture.md's example always shows one, but nothing in the record specs
 // requires it — capture, a later Matter, decides when it is nil).
 type Session struct {
 	SchemaVersion int             `json:"schema_version"`
@@ -137,7 +137,7 @@ func ReadSession(root, shard string, key SessionKey) (Session, bool, error) {
 	return readDocument[Session](SessionJSONPath(root, shard, key))
 }
 
-// CurationState is curation.json's "state" field (MODEL §2), plus
+// CurationState is curation.json's "state" field (engineering/specs/curation.md), plus
 // StateCaptured — the one value never written to a curation.json (its
 // absence means captured, by construction), only ever produced by
 // walk.go's derivation from "does curation.json exist at all".
@@ -158,14 +158,14 @@ const (
 // current session.json Transcript to derive `stale` (M7). It carries only
 // Lines and SHA256, narrower than TranscriptFingerprint — a session's
 // harness/format never changes after capture, so Format does not enter
-// the comparison (matches the MODEL §4 example exactly: no "format" key).
+// the comparison (matches the engineering/architecture/journal-store.md example exactly: no "format" key).
 type TranscriptStamp struct {
 	Lines  int    `json:"lines"`
 	SHA256 string `json:"sha256"`
 }
 
-// Curation is curation.json, curation-owned (MODEL §4); its absence means
-// `captured` (MODEL §2). Reason is a pointer (not omitempty) because the
+// Curation is curation.json, curation-owned (engineering/specs/curation.md); its absence means
+// `captured` (engineering/specs/curation.md). Reason is a pointer (not omitempty) because the
 // curated case writes it explicitly as JSON null, per the MODEL example —
 // only the dismissed case gives it a value. TranscriptAtCuration is
 // omitempty because the dismissed case omits it entirely.
@@ -179,7 +179,7 @@ type Curation struct {
 }
 
 // WriteCuration writes curation.json for key under shard. c.State must be
-// StateCurated or StateDismissed: MODEL §2 makes `captured` the state a
+// StateCurated or StateDismissed: engineering/specs/curation.md makes `captured` the state a
 // MISSING curation.json means, by construction, so a curation.json whose
 // own state field says "captured" (or is empty) would be a second,
 // contradictory way to say the same thing — WriteCuration refuses it
@@ -195,13 +195,13 @@ func WriteCuration(root, shard string, key SessionKey, c Curation) error {
 
 // ReadCuration reads curation.json for key under shard. A missing file
 // returns (Curation{}, false, nil) — never an error; callers read that as
-// `captured` (MODEL §2), the derivation itself belongs to a later step.
+// `captured` (engineering/specs/curation.md), the derivation itself belongs to a later step.
 func ReadCuration(root, shard string, key SessionKey) (Curation, bool, error) {
 	return readDocument[Curation](CurationJSONPath(root, shard, key))
 }
 
 // RemoveCuration deletes curation.json for key under shard, returning the
-// session to `captured` (MODEL §2) — the primitive undismiss (SURFACE
+// session to `captured` (engineering/specs/curation.md) — the primitive undismiss (SURFACE
 // V15) builds on. A missing curation.json is not an error: removing
 // something already gone is a no-op, the write-side mirror of
 // ReadCuration's missing-file posture.
@@ -217,7 +217,7 @@ func RemoveCuration(root, shard string, key SessionKey) error {
 }
 
 // WriteEntry atomically writes data as key's entry.md under shard — the
-// one MODEL §4 document this package named a path for (EntryPath) but
+// one engineering/specs/curation.md document this package named a path for (EntryPath) but
 // never learned to write, because nothing wrote one until curate
 // (SURFACE V14; state-verbs step 01). data is opaque bytes: this
 // function never marshals, parses, or validates it — a caller-supplied
@@ -237,7 +237,7 @@ func WriteEntry(root, shard string, key SessionKey, data []byte) error {
 }
 
 // Project is project.json, shared across every machine with a clone of
-// this project (MODEL §4, M15). Identity is ID; Slug is a mutable name,
+// this project (engineering/specs/registry.md, M15). Identity is ID; Slug is a mutable name,
 // never a key. Remote and IdentityRemote are both "" for a remoteless,
 // keyless project (M15) — legal, not an error.
 type Project struct {
@@ -261,7 +261,7 @@ func ReadProject(root, slug string) (Project, bool, error) {
 }
 
 // Clone is one entry in a ClonesFile: a registered working copy of a
-// project on the machine that file belongs to (MODEL §4, M15). Identity
+// project on the machine that file belongs to (engineering/specs/registry.md, M15). Identity
 // is ID; GitCommonDir is the lookup key (worktree-invariant); Label is a
 // mutable name, never a key (M16).
 type Clone struct {
@@ -270,7 +270,7 @@ type Clone struct {
 	Label        string `json:"label"`
 }
 
-// ClonesFile is clones.<machine>.json, per-machine (MODEL §4, M5): only
+// ClonesFile is clones.<machine>.json, per-machine (engineering/specs/registry.md, M5): only
 // the named Machine ever writes this file.
 type ClonesFile struct {
 	SchemaVersion int     `json:"schema_version"`
@@ -291,8 +291,8 @@ func ReadClones(root, slug, machine string) (ClonesFile, bool, error) {
 	return readDocument[ClonesFile](ClonesJSONPath(root, slug, machine))
 }
 
-// Breadcrumb is one line of breadcrumbs/YYYY-MM-DD.<machine>.jsonl (MODEL
-// §4). It carries no schema_version: MODEL §4 reserves that key for whole
+// Breadcrumb is one line of breadcrumbs/YYYY-MM-DD.<machine>.jsonl
+// (engineering/specs/breadcrumbs.md). It carries no schema_version: engineering/specs/breadcrumbs.md reserves that key for whole
 // documents, and a breadcrumb line is not one — JSONL here is genuinely
 // line-appended data. Slug is a pointer because `slug: null` marks a
 // global crumb (not scoped to any project); day-bucket attribution from At

@@ -9,16 +9,16 @@ import (
 )
 
 // markerName is the store marker file, written at the journal root on
-// first write (MODEL §3, M6). Its presence is how a reader tells a real
+// first write (engineering/architecture/journal-store.md, M6). Its presence is how a reader tells a real
 // journal tree from an empty or unrelated directory.
 const markerName = "journal.json"
 
 // markerSchemaVersion is the schema_version stamped into journal.json.
-// MODEL §4 fixes schema_version: 1 for every store document, including
+// engineering/architecture/journal-store.md fixes schema_version: 1 for every store document, including
 // this one.
 const markerSchemaVersion = 1
 
-// Marker is the store marker document, journal.json (MODEL §4).
+// Marker is the store marker document, journal.json (engineering/architecture/journal-store.md).
 type Marker struct {
 	SchemaVersion int       `json:"schema_version"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -74,7 +74,7 @@ func ReadMarker(root string) (marker Marker, ok bool, err error) {
 
 // recordSchemaVersion is the schema_version stamped into every record
 // document defined in records.go (session.json, curation.json,
-// project.json, clones.<machine>.json — MODEL §4). Kept distinct from
+// project.json, clones.<machine>.json — engineering/specs/curation.md). Kept distinct from
 // markerSchemaVersion even though both are currently 1: each document's
 // schema can version forward independently.
 const recordSchemaVersion = 1
@@ -100,7 +100,7 @@ func readDocument[T any](path string) (T, bool, error) {
 }
 
 // writeDocument ensures root (and its journal.json marker) exists, then
-// writes v to path whole, atomically (MODEL §4). It creates path's parent
+// writes v to path whole, atomically (engineering/specs/registry.md). It creates path's parent
 // directory as needed — a session or project directory may not exist yet
 // on a document's first write.
 func writeDocument(root, path string, v any) error {
@@ -114,7 +114,7 @@ func writeDocument(root, path string, v any) error {
 }
 
 // writeJSONAtomic writes v to path as JSON via temp-file-and-rename, the
-// atomic write discipline MODEL §4 requires of every store document. path's
+// atomic write discipline engineering/architecture/journal-store.md requires of every store document. path's
 // parent directory must already exist (EnsureRoot's job, not this one's).
 func writeJSONAtomic(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")

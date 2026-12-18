@@ -148,8 +148,8 @@ bound can flake for this reason.
 
 ## Follow-ups outside this Matter
 
-- SURFACE V12 needs an amendment for streaming. It belongs in `clast-reboot`.
-  That step is Beau's. This repo does not hold it.
+- ADR-0015 records the streaming amendment to V12:
+  [engineering/decisions/0015-one-openai-compatible-endpoint.md](../../engineering/decisions/0015-one-openai-compatible-endpoint.md).
 - `assets/config.default.yaml` still says "SURFACE V31 — five knobs". `llm.stream`
   adds a key that V31 does not list. This is a SURFACE matter, so this Matter left the file alone.
 - Retro caches an empty summary. A reasoning model that spends its whole budget

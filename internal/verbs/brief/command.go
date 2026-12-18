@@ -329,7 +329,7 @@ func writeJSON(streams *iostreams.Streams, result Result) error {
 
 // writeHuman renders the brief's gathered material as a readable markdown
 // document (V8: a document verb, not a listing) — no byte promise
-// (HANDOFF §8). The empty case (V7's short-circuit fact) states itself
+// for human output. The empty case (V7's short-circuit fact) states itself
 // readably rather than printing an empty document.
 func writeHuman(streams *iostreams.Streams, result Result) error {
 	if _, err := fmt.Fprintf(streams.Out, "# Brief: %s\n", result.ProjectSlug); err != nil {

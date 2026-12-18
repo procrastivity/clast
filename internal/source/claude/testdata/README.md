@@ -1,8 +1,8 @@
 # claude source fixtures
 
-Authored fresh (H4) against the field shapes SOURCES.md §2/§5 records
-for Claude Code 2.1.22x (`version` on each entry names the writer
-version the shape was verified against; no live journal or transcript
+Authored fresh against the field shapes of Claude Code 2.1.22x
+(`version` on each entry names the writer version the shape was verified
+against; no live journal or transcript
 data was copied). Layout mirrors
 `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd-slug>/<uuid>.jsonl`.
 

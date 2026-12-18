@@ -25,7 +25,7 @@ import (
 // porcelain's single-letter one (a, e, d, s), so the choice reads
 // unambiguously off piped stdin in tests as well as at a real terminal —
 // the old tool's FEEL (a short, explicit per-session menu), not its
-// mechanics (HANDOFF §7).
+// mechanics.
 const menu = "1) Accept\n2) Edit\n3) Dismiss\n4) Skip"
 
 const promotionMenu = "Promote a section before writing?\n1) Decision\n2) Common issue\n3) Workflow\n4) Continue (no more promotions)"

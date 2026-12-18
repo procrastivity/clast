@@ -20,7 +20,7 @@ type Result struct {
 	Item journal.WalkItem
 	// Entry is the parsed entry.md, or nil when the session has none
 	// (captured or dismissed, or a curated session whose entry.md
-	// somehow went missing — Walk only stats it, MODEL §4/M9).
+	// somehow went missing — Walk only stats it, engineering/specs/curation.md/M9).
 	Entry *entry.Entry
 }
 

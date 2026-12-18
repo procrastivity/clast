@@ -24,7 +24,7 @@ import (
 )
 
 // appName/subdir name the cache's own subtree under $XDG_CACHE_HOME:
-// $XDG_CACHE_HOME/clast/retro/ (SURFACE V7/V11, MODEL §6). "clast"
+// $XDG_CACHE_HOME/clast/retro/ (SURFACE V7/V11, engineering/decisions/0004-defer-the-cache.md). "clast"
 // mirrors internal/asset's appName; "retro" scopes this shape's cache
 // away from any future cache another shape might grow.
 const (
@@ -37,7 +37,7 @@ const (
 // env-then-home-fallback shape internal/asset.OverrideDir uses for
 // $XDG_CONFIG_HOME, just against the cache root instead of the config
 // root. The directory need not exist yet; Put creates it on first write,
-// and a cold/missing directory is simply every lookup missing (MODEL §6:
+// and a cold/missing directory is simply every lookup missing (engineering/decisions/0004-defer-the-cache.md:
 // the cache is disposable, deleting it — or never having it — is always
 // safe).
 func Dir() (string, error) {
@@ -207,7 +207,7 @@ type cacheFile struct {
 
 // Get reads a cached summary for fingerprint from dir. A missing file,
 // an unreadable one, or one whose content doesn't parse as the cache's
-// JSON shape is treated as a miss, never an error: MODEL §6's cache is
+// JSON shape is treated as a miss, never an error: engineering/decisions/0004-defer-the-cache.md's cache is
 // disposable, and a torn or hand-edited cache file must never fail a
 // run.
 func Get(dir, fingerprint string) (string, bool) {
@@ -226,7 +226,7 @@ func Get(dir, fingerprint string) (string, bool) {
 // temp-file-then-rename swap in the same directory (journal's own
 // writeBytesAtomic shape, repeated here since that helper is unexported
 // inside internal/journal/store.go and this cache is not journal state
-// anyway — MODEL §6 draws the cache as a wholly separate subtree). A
+// anyway — engineering/decisions/0004-defer-the-cache.md draws the cache as a wholly separate subtree). A
 // write failure here is the caller's to treat as best-effort: losing a
 // cache write costs nothing but a repeat LLM call on a later run, never
 // a wrong answer now.

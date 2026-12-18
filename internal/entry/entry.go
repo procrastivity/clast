@@ -1,4 +1,4 @@
-// Package entry parses and writes entry.md documents (MODEL §4): minimal
+// Package entry parses and writes entry.md documents (engineering/specs/curation.md): minimal
 // YAML frontmatter (title, tags) followed by a Markdown body. It is the
 // M9-boundary read layer the store package's own Brief keeps out of
 // internal/journal on purpose — journal only ever names entry.md's path
@@ -22,7 +22,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// delimiter is the frontmatter fence line, exactly as MODEL §4's own
+// delimiter is the frontmatter fence line, exactly as engineering/specs/curation.md's own
 // entry.md example writes it.
 const delimiter = "---"
 
@@ -39,7 +39,7 @@ var ErrInvalidFrontmatter = errors.New("invalid frontmatter")
 // carries no non-empty title (V14's second, independent condition).
 var ErrMissingTitle = errors.New("title must be present")
 
-// Frontmatter is entry.md's YAML frontmatter (MODEL §4): title and tags,
+// Frontmatter is entry.md's YAML frontmatter (engineering/specs/curation.md): title and tags,
 // and nothing that duplicates session.json — the context for those facts
 // lives one file over.
 type Frontmatter struct {
@@ -48,7 +48,7 @@ type Frontmatter struct {
 }
 
 // Entry is one fully parsed entry.md: its frontmatter plus body. Promoted
-// items (decision / common issue / workflow, MODEL §9) stay `##` sections
+// items (decision / common issue / workflow, engineering/product/scope.md) stay `##` sections
 // inside Body — this package never parses the body's own structure.
 type Entry struct {
 	Frontmatter
@@ -80,7 +80,7 @@ func Parse(data []byte) (Entry, error) {
 // between the opening and closing "---" lines) and everything after the
 // closing delimiter, with at most one leading blank line trimmed off the
 // body (the conventional blank line separating frontmatter from prose,
-// per MODEL §4's own example — "---\ntitle: …\ntags: []\n---\n\nbody\n").
+// per engineering/specs/curation.md's own example — "---\ntitle: …\ntags: []\n---\n\nbody\n").
 func splitFrontmatter(data []byte) (frontmatter []byte, body string, err error) {
 	lines := strings.Split(string(data), "\n")
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != delimiter {

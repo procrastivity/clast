@@ -4398,7 +4398,7 @@ func TestSeal_InstalledSkillReadsFlowThroughAsset(t *testing.T) {
 
 // TestPlumbingWake_JSON_GroupsProjectsAndFiltersWorkingSet seeds a fixture
 // journal spanning two projects plus a projectless session, each carrying
-// one of every MODEL §2 state (captured, curated-and-stale, curated-and-
+// one of every engineering/specs/curation.md state (captured, curated-and-stale, curated-and-
 // fresh, dismissed), and drives the real binary: the JSON working set
 // includes only the captured and stale-curated rows (V8), ordered
 // project-grouped with the most-recently-active project first and

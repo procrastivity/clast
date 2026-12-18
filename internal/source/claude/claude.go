@@ -3,7 +3,7 @@
 // File-tail posture (M13): the transcript is copied verbatim, subagent
 // sidecars included, and recapture re-copies grown files. The parsing
 // here is ported-and-diverged from duo's claude runtime and
-// transcript-tail's claude adapter (S5, HANDOFF §7): same envelope
+// transcript-tail's claude adapter (S5): same envelope
 // fields, same tolerant posture — an unparseable line is counted and
 // skipped, never fatal — but this package extracts capture facts (M10)
 // rather than conversation turns, so message text is never materialized.

@@ -21,12 +21,12 @@ import (
 )
 
 // All lists every implemented source, in the order help text and the
-// capture walk use. claude lands first (MODEL §7); amp joins it as the
+// capture walk use. claude lands first (engineering/architecture/sources.md); amp joins it as the
 // network-model row (source.Network — the declaration alone keeps it
 // out of bare sweeps until capture.amp.auto opts in); devin joins as
 // the sqlite-export row (M13) — a local model, so bare sweeps include
 // it unless capture.exclude says otherwise, and it needs no auto key;
-// pi joins as the local file-tail row (MODEL §9) on the same terms as
+// pi joins as the local file-tail row (engineering/product/scope.md) on the same terms as
 // devin — default-included, excludable, overridable by --harness, no
 // auto key — and, like claude, answers from retained files with no pi
 // executable involved.

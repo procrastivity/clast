@@ -14,7 +14,7 @@ import (
 // produces — so artifacts stream into a staging directory under the
 // journal root first, and Commit renames them into the session
 // directory once the shard is known. Rename within the root keeps every
-// landed file's appearance atomic (MODEL §4's discipline, extended to
+// landed file's appearance atomic (engineering/architecture/journal-store.md's discipline, extended to
 // the harness-native copies); a crash before Commit leaves only a
 // dot-prefixed staging directory that Walk never reads (it only walks
 // sessions/).

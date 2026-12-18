@@ -17,7 +17,7 @@ import (
 	"github.com/procrastivity/clast/internal/query"
 )
 
-// unprojectedKey groups every session with no frozen project (MODEL §4: a
+// unprojectedKey groups every session with no frozen project (engineering/specs/capture.md: a
 // captured session need not belong to one) into one bucket, keyed
 // distinctly from any real slug — wake's own convention (V8/V20),
 // reused here rather than invented afresh.
@@ -33,7 +33,7 @@ const unregisteredSuffix = " (unregistered)"
 // its entry's title (v8: "the day's sessions with state and titles"). A
 // curated session whose entry.md fails to parse still lists, just
 // without a title — the same tolerant posture wake/sessions already take
-// (MODEL §7), not brief's own drop-the-row posture for gathered content.
+// (engineering/architecture/sources.md), not brief's own drop-the-row posture for gathered content.
 type SessionRow struct {
 	Item  journal.WalkItem
 	Day   journal.Day

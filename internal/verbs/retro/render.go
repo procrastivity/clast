@@ -85,7 +85,7 @@ const UnprojectedHeading = "(no project)"
 // every group. Noise sessions are not listed: a line counts them by
 // reason, and the Notices follow it. Blocks are separated by exactly one
 // blank line, and the document ends with one newline. No byte promise
-// (HANDOFF §8).
+// for human output.
 func WriteHuman(w io.Writer, d HumanDoc) error {
 	singleDay := d.WindowStart == d.Day
 

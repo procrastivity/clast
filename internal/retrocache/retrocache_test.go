@@ -83,7 +83,7 @@ func TestFingerprint_TemplateChangeChangesFingerprint(t *testing.T) {
 // to another never serves the old model's cached summary. Old cache
 // entries (written before this field existed in the recipe) simply miss
 // once under the new fingerprint — the correct, disposable-cache
-// behavior (MODEL M-§6).
+// behavior (engineering/decisions/0004-defer-the-cache.md).
 func TestFingerprint_ModelChangeChangesFingerprint(t *testing.T) {
 	r := prompt.Rendered{System: "sys", User: "same body"}
 	a := Fingerprint(r, "gpt-4")

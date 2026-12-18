@@ -173,7 +173,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 
 // buildFilter validates and assembles this invocation's query.Filter from
 // the raw flag values: --harness against the source registry (V30),
-// --state against MODEL §2's three states, --day/--since through the V5
+// --state against engineering/specs/curation.md's three states, --day/--since through the V5
 // day/duration grammar (journal.ParseDay, query.ResolveSince).
 func buildFilter(cfg config.Config, cutoff journal.Cutoff, stateFlags []string, stale bool, project, harness, machine, day, since string) (query.Filter, error) {
 	if err := query.ValidateHarness(harness); err != nil {
@@ -214,7 +214,7 @@ func buildFilter(cfg config.Config, cutoff journal.Cutoff, stateFlags []string, 
 }
 
 // rowJSON is one session's --json shape: every session.json field
-// (embedded, MODEL §4) plus the three facts only a walk derives.
+// (embedded, engineering/specs/capture.md) plus the three facts only a walk derives.
 type rowJSON struct {
 	journal.Session
 	State string `json:"state"`
@@ -245,7 +245,7 @@ func writeJSON(streams *iostreams.Streams, rows []Row) error {
 
 // writeHuman emits one line per session, in the order the open call
 // resolved (finding 1): locator, day, project/label, state (+stale),
-// title when curated. No byte promise (HANDOFF §8) — column widths align
+// title when curated. No byte promise for human output — column widths align
 // via tabwriter for readability, nothing more.
 func writeHuman(streams *iostreams.Streams, rows []Row) error {
 	if len(rows) == 0 {
@@ -266,7 +266,7 @@ func writeHuman(streams *iostreams.Streams, rows []Row) error {
 }
 
 // projectLabel renders a session's project/label column: "<slug>/<label>"
-// when the session has a frozen project (MODEL §4), "-" for a projectless
+// when the session has a frozen project (engineering/specs/capture.md), "-" for a projectless
 // one (a captured session need not belong to a project).
 func projectLabel(item journal.WalkItem) string {
 	if item.Session.Project == nil {

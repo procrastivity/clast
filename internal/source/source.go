@@ -1,4 +1,4 @@
-// Package source owns the source seam (MODEL §7): the interface every
+// Package source owns the source seam (engineering/architecture/sources.md): the interface every
 // harness source implements, plus the helpers file-tail sources share.
 // One Go package per harness lives under internal/source/<harness>/,
 // registered in internal/source/registry's one table (M12, C4.2's

@@ -626,8 +626,8 @@ freshness (section 6).
   a `Facts` field and no shared model has a slot for it; it stays
   readable in the captured header line. Nothing resolves it to a parent
   session key.
-- **Cross-session fork dedup is out of scope**, per M14 and
-  `SOURCES.md` §4 item 1: clast keys content on entry id when a
+- **Cross-session fork dedup is out of scope**, per M14 and the fork-dedup constraint in
+  [engineering/specs/source-constraints.md](../../engineering/specs/source-constraints.md): clast keys content on entry id when a
   feature counts or diffs inside a transcript; deduping copied history
   across a fork family is a consumer (wake) concern. Capture never
   subtracts, hides, or links parent history.

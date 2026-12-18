@@ -102,7 +102,7 @@ func (f *Fixture) writeTranscript(shard string, key journal.SessionKey, data []b
 }
 
 // Captured authors a captured session: session.json only — no
-// curation.json (MODEL §2's default state) and no entry.md.
+// curation.json (engineering/specs/curation.md's default state) and no entry.md.
 func (f *Fixture) Captured(shard string, key journal.SessionKey, transcript journal.TranscriptFingerprint, startedAt time.Time) *Fixture {
 	f.writeSession(shard, key, transcript, startedAt)
 	return f
@@ -163,7 +163,7 @@ func (f *Fixture) WithTranscript(shard string, key journal.SessionKey, data []by
 // WithProject re-reads shard/key's already-authored session.json, sets
 // its Project field, and writes it back. A separate fluent step rather
 // than a parameter on Captured/Curated/etc.: most fixture sessions don't
-// need a project (a captured session need not belong to one, MODEL §4),
+// need a project (a captured session need not belong to one, engineering/specs/capture.md),
 // so this layers one onto only the ones that do.
 func (f *Fixture) WithProject(shard string, key journal.SessionKey, project journal.SessionProject) *Fixture {
 	f.t.Helper()
@@ -180,7 +180,7 @@ func (f *Fixture) WithProject(shard string, key journal.SessionKey, project jour
 
 // WithMachine re-reads shard/key's already-authored session.json, sets its
 // Machine field, and writes it back — the session-capture machine
-// (MODEL §4's session.json "machine"), distinct from Curated/Dismissed's
+// (engineering/specs/curation.md's session.json "machine"), distinct from Curated/Dismissed's
 // own machine parameter (who curated it, curation.json's "machine"). A
 // separate fluent step for the same reason WithProject is: most fixture
 // sessions are fine with the default ("framework"), so only a test that
