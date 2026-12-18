@@ -1,0 +1,269 @@
+version: 1
+head: d103336
+dirty: true
+files:
+  README.md:
+    sha256: 7b77b5c0505acab5bfeae7e80e21283156bfb02e49f3f478e7dca47ec45af2d5
+    lines: 142
+    kind: cited
+    cited_by: ['scripts/publish_unstable_test.go:91', 'scripts/publish_unstable_test.go:387', 'scripts/publish_unstable_test.go:467']
+    disposition: stay
+    note: root README
+  assets/agent-guidance.md:
+    sha256: 1339e7624ca27044554455afc50ace8a504951b84ccbe93b84aab0660a584ab1
+    lines: 8
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'internal/cli/e2e_test.go:3807', 'internal/cli/e2e_test.go:3816']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/claude-code/skills/brief/judgment.md:
+    sha256: 709adb46966b3a95b23724113b7f536683738da53eab0422edc37af8880393dc
+    lines: 14
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/claude-code/skills/retro/judgment.md:
+    sha256: 598dbe31c56b9f852ca49f5a3ff2c93e33b522ea138b8b5566f05eedde4d8a1b
+    lines: 17
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/claude-code/skills/wake/judgment.md:
+    sha256: 97c08420c5bea8922f37d500baf6f155e3e2677a1f7da89c303e1f7d20115b44
+    lines: 14
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/flows/brief.md:
+    sha256: da3fc2056881dfa19d806aad35f34904c50b574bc9d9e8ae2c96016304696376
+    lines: 53
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/claude-code/skills/brief/judgment.md:7', 'internal/prompt/prompt.go:33', 'internal/verbs/briefverb/briefverb.go:11', 'internal/verbs/briefverb/command.go:52']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/flows/retro.md:
+    sha256: 03f3cdf5454e917b2ceace8eabf5b512a26baf0a61fd42fb06b3c18a39f42199
+    lines: 249
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/claude-code/skills/retro/judgment.md:7', 'internal/prompt/prompt.go:34', 'internal/verbs/asset/command.go:36', 'internal/verbs/retroverb/command.go:39', 'internal/verbs/retroverb/human.go:86', 'internal/verbs/retroverb/retroverb.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/flows/wake.md:
+    sha256: 612943b0f825f07316b2188c97cada318f11bfee017c6ac1a645de0bc40bfb78
+    lines: 121
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/brief-system.md:
+    sha256: 04bf1d3d651c50e518f9bfc9fbf624a19ecdda9760b1b23784a1c1f73868bbef
+    lines: 37
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/brief.md:33', 'internal/prompt/prompt.go:41', 'internal/retrocache/retrocache.go:92', 'internal/verbs/briefverb/briefverb.go:90']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/brief-user.md:
+    sha256: afcaddcf499e5543582dfe6944f2db8c1703e23ebe5506ea2c66721810de155a
+    lines: 13
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/brief.md:34', 'internal/prompt/prompt.go:41', 'internal/retrocache/retrocache.go:92', 'internal/verbs/briefverb/briefverb.go:69']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-day-digest-system.md:
+    sha256: 2a5896b4a9e97a8219f00c01a3eba008c24bde99eca39c05b70d5f1cb374f98f
+    lines: 25
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:196', 'internal/prompt/prompt.go:48', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-day-digest-user.md:
+    sha256: 6da06165d92e44179305f9e8d2904ffc626a367b525cbde07b1faf76ba363a4e
+    lines: 6
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:197', 'internal/prompt/prompt.go:48', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-rollup-system.md:
+    sha256: 7dd227fb7621b547b7acf507e9cc55c8f7874ad8fa99092f359552aed60ac647
+    lines: 32
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:215', 'internal/prompt/prompt.go:52', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-rollup-user.md:
+    sha256: 8aa3a000d1e4479074f02fc4f395080acbf8e913b20cece2fb49ec5b29597958
+    lines: 9
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:216', 'internal/prompt/prompt.go:52', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-summary-system.md:
+    sha256: b89b4c7c8dbaeb7163a72af0a10c2350172f4ebb564eb232816ac572d0a9c68b
+    lines: 34
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:47', 'internal/prompt/prompt.go:44', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-summary-user.md:
+    sha256: a01e5fd3d449cd40ad26148ffcdacc92c7fbb01a4d1ed5104dced5e71e9efa61
+    lines: 13
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:48', 'internal/prompt/prompt.go:44', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/wake-draft-system.md:
+    sha256: ea38fa8b6d2c03ac117fc22ac4646b636fc71ecf3526d8ebcf51753ab7920e15
+    lines: 29
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/wake.md:37', 'internal/prompt/prompt.go:39', 'internal/retrocache/retrocache.go:92', 'internal/verbs/wakeverb/wakeverb.go:190']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/wake-draft-user.md:
+    sha256: 12049089b67189cb3f574890f6c5c5fb7e9421442a8ea19b861bd49bfe6c9595
+    lines: 12
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/wake.md:38', 'internal/prompt/prompt.go:39', 'internal/retrocache/retrocache.go:92', 'internal/verbs/asset/command.go:35', 'internal/verbs/wakeverb/wakeverb.go:128']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  clast-reboot/MODEL.md:
+    sha256: fbead75ac6c63c24a73c63db011edb4d892e5dfd07b40085ee9f7eeb5b51249a
+    lines: 534
+    kind: cited
+    cited_by: ['README.md:139', 'internal/journal/journal.go:3', 'internal/registry/registry.go:4', 'internal/registry/resolve.go:15']
+    disposition: shape
+    note: design of record; code cites its M/V ids
+  clast-reboot/PLAN.md:
+    sha256: 0541034987b6b7b11bf0be5189f2c4981579fb308b26610757e958af5efabc6a
+    lines: 170
+    kind: doc
+    disposition: shape
+    note: keep S5-S7 and D5/D8 (cited in code); exclude pass history
+  clast-reboot/SOURCES.md:
+    sha256: 8b9cd8ecdd6c59bb99f60c51a07d927996fba71267e8848a16f0e660be317349
+    lines: 216
+    kind: doc
+    disposition: shape
+    note: keep the storage map and verified constraints; exclude the rest
+  clast-reboot/SURFACE.md:
+    sha256: f63a38a5134502cbe5e3a33f34a9d8b0d67082bb52dea9df3e7c3f308d44e95b
+    lines: 657
+    kind: cited
+    cited_by: ['README.md:140', 'assets/config.default.yaml:1', 'assets/flows/retro.md:174', 'internal/checks/checks.go:58', 'internal/cli/root.go:62', 'internal/entry/entry.go:11', 'internal/harness/claudecode/claudecode.go:3', 'internal/harness/claudecode/shim.go:18', 'internal/harness/claudecode/skilltable.go:12', 'internal/harness/claudecode/splice.go:62', 'internal/harness/harness.go:24', 'internal/harness/registry/registry.go:22', 'internal/harness/splicestatus.go:4', 'internal/iostreams/iostreams.go:13', 'internal/journal/day.go:17', 'internal/journal/journal.go:46', 'internal/journal/records.go:222', 'internal/journal/walk.go:76', 'internal/llm/llm.go:3', 'internal/prompt/prompt.go:2']
+    cited_more: 33
+    disposition: shape
+    note: design of record; code cites its M/V ids
+  docs/amp-source/decisions.md:
+    sha256: ddb1dc08a9d2b6cf29915c99f210fb0662b14e84d307dd0bc1fae9b55447db27
+    lines: 199
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/analyze-transcript-view/decisions.md:
+    sha256: 6f196f02aaa949a4fe400103413916cd10580ab885463f4bbadbd1f1d2fed8e2
+    lines: 226
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/analyze-verb/decisions.md:
+    sha256: b4b81ae69b7bbd1d8921857e8920188b7f57e82ffe0c89e8d1924e89e35f8aeb
+    lines: 164
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/devin-source/decisions.md:
+    sha256: 78ada784c4c845490c6c7615e87e14a5c661206f33f3309dac4f535725ff359b
+    lines: 208
+    kind: cited
+    cited_by: ['README.md:142', 'internal/source/devin/devin.go:17']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/llm-progress/decisions.md:
+    sha256: 4e65a991fe8980207fb8a971528800fbebe44fd9c39b9e8285b59063f4665fa8
+    lines: 216
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/llm-retry/decisions.md:
+    sha256: 25990c5ba3a5cbfbf3d903b4d951ce4bd21535720ade6a4d40d68b7a69a2956a
+    lines: 120
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/llm-streaming/decisions.md:
+    sha256: 480b7941c60e73428a3f169fb6153add1ca839b4041578d8a89fdcc42e620afc
+    lines: 158
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/pi-source/decisions.md:
+    sha256: 2d1438d856fafae7523b1c20c5f78f60ecbc797c998b0a497f4297fef604acf7
+    lines: 1384
+    kind: cited
+    cited_by: ['README.md:142', 'internal/source/pi/pi.go:4']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/release.md:
+    sha256: 06e2708ff8963279c9db79dae80b520b91388347af4b43eeda807166ec458375
+    lines: 300
+    kind: cited
+    cited_by: ['README.md:27', 'README.md:133']
+    disposition: shape
+    note: release facts and the installer; second shape route
+  docs/remotekey-adoption/decisions.md:
+    sha256: 3a67957a259ea83f17120f0869993918605b9cc4707470a96fa4084544ff737c
+    lines: 131
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/source-capture-policy/decisions.md:
+    sha256: 41f8348092f96da4ee750c21eaa7dfb89658fa47c86a697b0e6867f0f9d0acb0
+    lines: 114
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/window-overrides/decisions.md:
+    sha256: bc550476a181baf9e9231369719a04f4f698aee0561d107283348c23f417778f
+    lines: 64
+    kind: cited
+    cited_by: ['README.md:142']
+    disposition: shape
+    note: Matter decision log; second shape route
+  internal/harness/claudecode/testdata/golden/skillmd/brief.SKILL.md:
+    sha256: c584b62cecc3e99bcdf98ec782761e4759f3154efd52534649f80e1db7f82b26
+    lines: 44
+    kind: fixture
+  internal/harness/claudecode/testdata/golden/skillmd/retro.SKILL.md:
+    sha256: a6961c5458ec8e0ce3af5ed650e155870ea814577ae137540a8ac4a20444adc1
+    lines: 47
+    kind: fixture
+  internal/harness/claudecode/testdata/golden/skillmd/wake.SKILL.md:
+    sha256: 5f39afed150580d99231df12d52c1bbacaaba6c3637ebb0fe61741bf2f27c579
+    lines: 44
+    kind: fixture
+  internal/source/amp/testdata/README.md:
+    sha256: 7c4c7ba459fd5c2d0a93b62933955b11bbea1c218b8bbb1affbfe8b331548d7b
+    lines: 115
+    kind: fixture
+  internal/source/claude/testdata/README.md:
+    sha256: 41c84b4a61519c05b83b80f0f327d54973ea4169a2102d29252417b0f6bd341e
+    lines: 28
+    kind: fixture
+  internal/source/devin/testdata/README.md:
+    sha256: f4648a810ca719f77556155e2c4860e953c03e3b2983c166dcd76c8546bf41e4
+    lines: 62
+    kind: fixture
+  internal/source/pi/testdata/README.md:
+    sha256: 869829da06c769f133c3257f6bd34df7d789b8b8fe084b064ead090741a00df9
+    lines: 199
+    kind: fixture
