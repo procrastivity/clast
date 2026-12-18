@@ -93,4 +93,4 @@ the cache only and never calls the LLM. The cache code moved from the retro
 verb into `internal/retrocache`, so both verbs compute the same key without
 one verb importing the other. The cache stays retro's private state: only
 the retro verb form writes it. See
-[the analyze-verb decisions](../../docs/analyze-verb/decisions.md).
+[the analyze spec](../specs/analyze.md).

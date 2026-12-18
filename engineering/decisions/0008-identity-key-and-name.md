@@ -76,4 +76,5 @@ one host, on different ports, now collide.
   `refusal.remote-key-merge`, and `clast doctor` reports
   `advisory.remote-key-merge`.
 
-See `docs/remotekey-adoption/decisions.md`.
+See [remotekey usage](../implementation/remotekey-usage.md) and
+[the project registry](../specs/registry.md).

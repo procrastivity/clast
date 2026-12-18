@@ -58,7 +58,7 @@ observer in the context, and the progress line of `retro`, `wake` and
 Three limits replace the one whole-request timeout, because a whole-request
 timeout cuts a long stream in the middle of the body: a first-byte limit
 (30s), an idle limit between body reads (30s), and a total limit per call
-(5m). See [the llm-streaming decisions](../../docs/llm-streaming/decisions.md).
+(5m). See [the LLM client spec](../specs/llm-client.md).
 
 ### 2026-12-03 - Retries live in the client
 
@@ -70,4 +70,5 @@ or less sets the wait. `llm.retries` (default 2) sets the number of retries,
 and `llm.first_byte_timeout` (default `30s`) replaces the fixed first-byte
 limit. The total limit now applies per attempt. `retro` skips an item that
 still fails after its retries, reports it, and exits 1
-(`retro.llm-partial`). See [the llm-retry decisions](../../docs/llm-retry/decisions.md).
+(`retro.llm-partial`). See [the LLM client spec](../specs/llm-client.md) and
+[LLM failures](../specs/llm-failures.md).

@@ -6,4 +6,7 @@ phases. Engineers read them while they build. These pages have a short
 life: when the code exists, move what stays true into the code or into
 another layer, then remove the page.
 
-No pages yet.
+- [Testing the LLM client and the progress line](llm-testing.md)
+- [Pi source fixtures and validation](pi-validation.md)
+- [Release process](release.md)
+- [How clast uses remotekey](remotekey-usage.md)

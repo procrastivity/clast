@@ -1,7 +1,7 @@
 // Package pi is the pi source: Pi coding-agent sessions as JSONL files
 // under the session store (default ~/.pi/agent/sessions). File-tail
 // posture (M13). The contract this package implements is
-// docs/pi-source/decisions.md ("Contract (step-02)").
+// engineering/specs/pi-source.md ("Contract").
 //
 // The files hold the three duties: root resolution, the walk, the shared
 // header reader and Correlate (discover*.go, roots.go, header.go,

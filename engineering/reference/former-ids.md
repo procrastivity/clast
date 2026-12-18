@@ -70,3 +70,15 @@ the decision or the rule.
 | `V29` | `clast-reboot/SURFACE.md` | [engineering/reference/cli.md](cli.md) |
 | `V31` | `clast-reboot/SURFACE.md` | [engineering/reference/configuration.md](configuration.md) |
 | `D8` | `clast-reboot/SURFACE.md` | [engineering/reference/configuration.md](configuration.md) |
+| `B1` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B2` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B3` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B4` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B5` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B6` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B7` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B8` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B9` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `B10` | `docs/pi-source/decisions.md` | [engineering/reference/pi-format.md](pi-format.md) |
+| `P1` | `docs/source-capture-policy/decisions.md` | [engineering/decisions/0017-degraded-sweep-exits-zero.md](../decisions/0017-degraded-sweep-exits-zero.md) |
+| `P6` | `docs/source-capture-policy/decisions.md` | [engineering/specs/capture-policy.md](../specs/capture-policy.md) |

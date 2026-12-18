@@ -11,7 +11,8 @@ the page here is wrong.
 These pages are the tutorials. Each one takes you through a first use,
 step by step.
 
-No pages yet.
+- [All pages](getting-started/)
+- [Install clast](getting-started/install.md)
 
 ## Guides
 
