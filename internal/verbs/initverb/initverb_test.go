@@ -476,8 +476,8 @@ func TestInit_FromLinkedWorktree_RegistersOwningClone(t *testing.T) {
 	if result.Clone.Label != "widget" {
 		t.Errorf("Label = %q, want %q (the owning clone dir's basename, not the worktree dir's)", result.Clone.Label, "widget")
 	}
-	if result.Worktree == "" {
-		t.Error("Worktree = \"\", want the linked worktree's own name recorded as a fact")
+	if want := filepath.Base(wt); result.Worktree != want {
+		t.Errorf("Worktree = %q, want %q (the linked worktree's own name recorded as a fact)", result.Worktree, want)
 	}
 
 	// No worktree row anywhere: grep the whole journal tree's JSON content
@@ -556,4 +556,25 @@ func TestInit_NotAGitRepo_Refuses(t *testing.T) {
 
 	_, err := Run(ctx, root, dir, Options{})
 	wantClasterr(t, err, "validation.not-a-git-repo")
+}
+
+// TestInit_URLLessSecondRemote_Succeeds confirms a remote that carries no
+// URL (here only a pushurl) does not fail discovery: init still registers
+// the clone under its healthy origin.
+func TestInit_URLLessSecondRemote_Succeeds(t *testing.T) {
+	root := t.TempDir()
+	dir := newRepo(t, "widget")
+	addRemote(t, dir, "origin", "https://example.com/acme/widget.git")
+	runGit(t, dir, "config", "remote.broken.pushurl", "https://example.org/acme/other.git")
+
+	result, err := Run(ctx, root, dir, Options{})
+	if err != nil {
+		t.Fatalf("Run with a URL-less second remote: %v", err)
+	}
+	if result.Project.Remote != "example.com/acme/widget" {
+		t.Errorf("Remote = %q, want the normalized origin %q", result.Project.Remote, "example.com/acme/widget")
+	}
+	if result.Outcome != OutcomeCreated {
+		t.Errorf("Outcome = %s, want created", result.Outcome)
+	}
 }

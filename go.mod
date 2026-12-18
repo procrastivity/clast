@@ -3,6 +3,7 @@ module github.com/procrastivity/clast
 go 1.26.0
 
 require (
+	github.com/procrastivity/remotekey v0.0.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.9
 	github.com/tidwall/gjson v1.19.0
