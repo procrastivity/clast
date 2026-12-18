@@ -1,10 +1,10 @@
 version: 1
-head: 15edf60
+head: 24e21ef
 dirty: true
 files:
   README.md:
-    sha256: d84ce8b5e175b3ab3d344fbacde18c3cf1c924967c225a1daccb914471ac9bb9
-    lines: 144
+    sha256: 5e3d46f5d3e2e24498c604fd6c4aca79413cc39f060f3e3c2837d67d7d4145a5
+    lines: 145
     kind: cited
     cited_by: ['scripts/publish_unstable_test.go:91', 'scripts/publish_unstable_test.go:387', 'scripts/publish_unstable_test.go:467']
     disposition: stay
@@ -129,93 +129,18 @@ files:
     disposition: stay
     note: runtime asset that assets.go embeds
   docs/README.md:
-    sha256: 37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
-    lines: 40
+    sha256: 99c0c3a2b00a26967389e63441be5736204ecec3ef14d01301e0a5d22fb8b298
+    lines: 41
     kind: lds-page
-  docs/amp-source/decisions.md:
-    sha256: ddb1dc08a9d2b6cf29915c99f210fb0662b14e84d307dd0bc1fae9b55447db27
-    lines: 199
-    kind: cited
-    cited_by: ['README.md:144']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/analyze-transcript-view/decisions.md:
-    sha256: 6f196f02aaa949a4fe400103413916cd10580ab885463f4bbadbd1f1d2fed8e2
-    lines: 226
-    kind: cited
-    cited_by: ['README.md:144']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/analyze-verb/decisions.md:
-    sha256: 5b2b323461907b4fb636bf6e0572b11731d1f53a9ca4878577cad1eec4e5b46e
-    lines: 164
-    kind: cited
-    cited_by: ['README.md:144', 'engineering/decisions/0013-shapes-one-flow-two-forms.md:96']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/devin-source/decisions.md:
-    sha256: 78ada784c4c845490c6c7615e87e14a5c661206f33f3309dac4f535725ff359b
-    lines: 208
-    kind: cited
-    cited_by: ['README.md:144', 'internal/source/devin/devin.go:17']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/llm-progress/decisions.md:
-    sha256: 4e65a991fe8980207fb8a971528800fbebe44fd9c39b9e8285b59063f4665fa8
-    lines: 216
-    kind: cited
-    cited_by: ['README.md:144']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/llm-retry/decisions.md:
-    sha256: 25990c5ba3a5cbfbf3d903b4d951ce4bd21535720ade6a4d40d68b7a69a2956a
-    lines: 120
-    kind: cited
-    cited_by: ['README.md:144', 'engineering/decisions/0015-one-openai-compatible-endpoint.md:73']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/llm-streaming/decisions.md:
-    sha256: a3713ba22ba775703da97e0ec26b479e0c2439a5c2d7aff2cc8da0683a145e5b
-    lines: 158
-    kind: cited
-    cited_by: ['README.md:144', 'engineering/decisions/0015-one-openai-compatible-endpoint.md:61']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/pi-source/decisions.md:
-    sha256: c43100cb7482f1ef605e673ad774a4648cac57eea7c6ac4228c8f5e824fde562
-    lines: 1384
-    kind: cited
-    cited_by: ['README.md:144', 'internal/source/pi/pi.go:4']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/release.md:
-    sha256: 06e2708ff8963279c9db79dae80b520b91388347af4b43eeda807166ec458375
-    lines: 300
-    kind: cited
-    cited_by: ['README.md:27', 'README.md:133']
-    disposition: shape
-    note: release facts and the installer; second shape route
-  docs/remotekey-adoption/decisions.md:
-    sha256: cf79c0cef2b0cc639a535334d934b3ff00ec7bd24a41222f579e242d8cfca481
-    lines: 131
-    kind: cited
-    cited_by: ['README.md:144', 'engineering/decisions/0007-port-and-diverge.md:76', 'engineering/decisions/0008-identity-key-and-name.md:79']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/source-capture-policy/decisions.md:
-    sha256: c26fd14a0dc083569033bc92a2686094c4a2b5f40c40e58034af364993053707
-    lines: 115
-    kind: cited
-    cited_by: ['README.md:144']
-    disposition: shape
-    note: Matter decision log; second shape route
-  docs/window-overrides/decisions.md:
-    sha256: 8654bd2f3823acde8eeffc5cd6f205a662b0090fcd0b4a4a1dc0c979870c15eb
-    lines: 66
-    kind: cited
-    cited_by: ['README.md:144', 'engineering/decisions/0014-shape-document-verbs.md:89']
-    disposition: shape
-    note: Matter decision log; second shape route
+  docs/getting-started/README.md:
+    sha256: 6f0c1867a7ba3ccae0b6b38325133162fa2b00f102c3c8e2b924aaf5a1e21ee9
+    lines: 3
+    kind: lds-page
+  docs/getting-started/install.md:
+    sha256: 187d578c98788d8a1d43161c441369da5eb6ef97b7298799b5c48094215249cb
+    lines: 95
+    kind: lds-page
+    cited_by: ['README.md:27']
   engineering/README.md:
     sha256: c7005bbe2cd69aa074caa3c78267bfa533b89037c3079a88e631e1f130e7caa9
     lines: 30
@@ -240,8 +165,8 @@ files:
     lines: 45
     kind: lds-page
   engineering/decisions/0002-one-writer-per-file.md:
-    sha256: b99d5482f806030d2d2ca4d60c50e104c00adccd7bedf5acac8602d2e9f7247f
-    lines: 72
+    sha256: 86b42c9e91bdfee53a42f4179757d3da4c6f705b2dd4476c008837ee8de699b9
+    lines: 82
     kind: lds-page
   engineering/decisions/0003-journal-default-location.md:
     sha256: 226bc7198aa7db07bcd5bdf0c1cecfcbb6cf62e46dc3287ace882523f06265be
@@ -261,12 +186,12 @@ files:
     lines: 42
     kind: lds-page
   engineering/decisions/0007-port-and-diverge.md:
-    sha256: 60773967ca1171ae0077db0ecd97e83653f8ad17bb84dfbc26f827df1aa8e9f9
+    sha256: 7dd0a3f7d48f2f1cf49f67bec1902f451c9599cbaf15dc5d3f225484428b1ce5
     lines: 76
     kind: lds-page
   engineering/decisions/0008-identity-key-and-name.md:
-    sha256: 40b4ec865b6e058acff973484553d03ae44049f9bad8be6ceb16e452abf9573a
-    lines: 79
+    sha256: ac5920d650fced8ffe9b9617cb32adf53f164b05913ff739a0c181e437218bea
+    lines: 80
     kind: lds-page
   engineering/decisions/0009-refuse-over-guess.md:
     sha256: 7808929fcf1fe13e765a2195000884534e5ae4aba9e756089bf7f8914a8c6c99
@@ -285,24 +210,53 @@ files:
     lines: 112
     kind: lds-page
   engineering/decisions/0013-shapes-one-flow-two-forms.md:
-    sha256: 6a740aa42e0535a2227eb197a4499cbffb130bf9c8dbab4dfa0f105606a640e1
+    sha256: 38a8bb87cccad238e5c8c40d80ddf4ae7781185bf96879c2f0ecfc5a6486671f
     lines: 96
     kind: lds-page
   engineering/decisions/0014-shape-document-verbs.md:
-    sha256: e21b85a12c95b63cf4a42b38162de61cc5f0dc23eb5adf609d0a39d17bc1e0ac
+    sha256: aee3c166390ee726d18245185e40626354a84633d85608c4b3348afaaa3479c3
     lines: 89
     kind: lds-page
   engineering/decisions/0015-one-openai-compatible-endpoint.md:
-    sha256: 430e89264c1ba08528786a93f7c684c4b1864e14e65766bb6e231b48339049d2
-    lines: 73
+    sha256: c5dc91a9b00e5c6cc0263f8e63052d917def28dae9b03dce8fe9bcfc8deeb0db
+    lines: 74
+    kind: lds-page
+  engineering/decisions/0016-amp-cli-transport.md:
+    sha256: 7807bb727729d22172effa1500c53be6107feeb2c9a91f733531dbd2c93536cc
+    lines: 65
+    kind: lds-page
+  engineering/decisions/0017-degraded-sweep-exits-zero.md:
+    sha256: 2130e56558795747ce5527403788d8afa980e7183b71f15874840960aee5487a
+    lines: 60
+    kind: lds-page
+  engineering/decisions/0018-transcript-reader.md:
+    sha256: d461a0ec285adba57295620d576bdc6e332ca894eac9f73c8f962938f3530ccb
+    lines: 76
     kind: lds-page
   engineering/decisions/README.md:
-    sha256: 14ab4e1ec51f2b31a9b042c996ad73383722090f81183a77fd204c325c79ac4d
-    lines: 23
+    sha256: e46a2f5ed85913cce14c3a66ab44c59b14fc6debc8d75398b481e93aa1973287
+    lines: 26
     kind: lds-page
   engineering/implementation/README.md:
-    sha256: 8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
-    lines: 9
+    sha256: d584dbd6d02468ad9ec02f9c9cbe2274897ec3f83bcd30b2eeb496ba303f3293
+    lines: 12
+    kind: lds-page
+  engineering/implementation/llm-testing.md:
+    sha256: 46c75ed14100d21f579ee9b6737d5a2543bb223a8f0bf1614a5b149eb759fbb3
+    lines: 49
+    kind: lds-page
+  engineering/implementation/pi-validation.md:
+    sha256: b3e95e156bcc3e5addd7d28a09e5aa88a739c90c8ccc7da7298b3951821a6164
+    lines: 92
+    kind: lds-page
+  engineering/implementation/release.md:
+    sha256: db214f32b97567143501d6312766b895bdb403e0347eefd12e77262e6fb0d174
+    lines: 258
+    kind: lds-page
+    cited_by: ['README.md:133']
+  engineering/implementation/remotekey-usage.md:
+    sha256: 9780ac8fbde1b98e38df8afecc35ad2bcdc4ac98ece73508b67343207a3e026b
+    lines: 63
     kind: lds-page
   engineering/product/README.md:
     sha256: 7c011d136def97de34f080fc20bec7a46f88220169b9cdaf0374c7231b05e79b
@@ -323,8 +277,8 @@ files:
     lines: 24
     kind: lds-page
   engineering/reference/README.md:
-    sha256: 98ae4025e9a1e3ef68be36c5d2a64a1f5bebd6ef14957bf74b7dccd7b3ce099f
-    lines: 12
+    sha256: 5f6e02741eeb9c439beca3d674c9bc0850d006ee10a126de49e341abae5f65af
+    lines: 14
     kind: lds-page
   engineering/reference/cli.md:
     sha256: db1da55f7cb187345333bc6c90e7663ee86c654e4344b7b139644d8c7e065299
@@ -335,17 +289,37 @@ files:
     lines: 207
     kind: lds-page
   engineering/reference/former-ids.md:
-    sha256: 86a834aeae95eadfd96511a8f5f02a4d13b0819cfd83e37656957e9f746b4d42
-    lines: 72
+    sha256: 910772c8b5d6ffc5fb7989ba64e17e043d7c7cdd3c793149576d9e8bb3c746ea
+    lines: 84
     kind: lds-page
     cited_by: ['README.md:142']
   engineering/reference/harness-storage.md:
     sha256: 7c91f90f8df05ccc553c4e6c072e58584df674a169a8f86674bcea30bfe3619b
     lines: 17
     kind: lds-page
+  engineering/reference/installer.md:
+    sha256: 75691f0d180d51e12ea4d7310ac6191b44699e6345a6a330b4999fecab28bfd6
+    lines: 46
+    kind: lds-page
+  engineering/reference/pi-format.md:
+    sha256: 69331358a956d043cf06571a205f4ec35dfcff7221663ec840fd233a5aacbcbe
+    lines: 381
+    kind: lds-page
   engineering/specs/README.md:
-    sha256: 2698d6d488724a46b6a6b2d93122ba8edd0ec23b10e856561171e4d7c34d38f0
-    lines: 20
+    sha256: 4a8065be7e41be45080e5bc40251c3b2af67b07b3a47573f505c7e347158704e
+    lines: 29
+    kind: lds-page
+  engineering/specs/amp-source.md:
+    sha256: 7f070942a8985315fbccaf13ddf959bce80b02adb4a55a8b5d31a8a5193e593b
+    lines: 216
+    kind: lds-page
+  engineering/specs/analyze-transcripts.md:
+    sha256: 2e251b20b1e619c27fea20d7326e59d42236821082286da8db87cf688bb8bb63
+    lines: 217
+    kind: lds-page
+  engineering/specs/analyze.md:
+    sha256: 51096facfc033293c233f73e48c11b844dd82c9b8a01e1188aa1dbaa82d7ac76
+    lines: 189
     kind: lds-page
   engineering/specs/asset-verb.md:
     sha256: 4df273dbf88e5b5b9f9d0f6e646030a21163ca9e0f6dfbd2d7be8766a0fbe3ab
@@ -356,6 +330,10 @@ files:
     lines: 54
     kind: lds-page
     cited_by: ['internal/journal/breadcrumbs.go:37', 'internal/journal/breadcrumbs.go:96', 'internal/journal/records.go:10', 'internal/journal/records.go:12', 'internal/journal/records.go:295']
+  engineering/specs/capture-policy.md:
+    sha256: e8b6b683c075f7f89984a145890642b1dcd8459fb0bcf63b800d0e5e573e1e1f
+    lines: 85
+    kind: lds-page
   engineering/specs/capture.md:
     sha256: 1a8ca509a8bd467b17448ba726b2d267d2f3ceae54087edcd0a7229b0ae411f5
     lines: 172
@@ -371,9 +349,22 @@ files:
     kind: lds-page
     cited_by: ['internal/cli/e2e_test.go:4401', 'internal/entry/entry.go:1', 'internal/entry/entry.go:25', 'internal/entry/entry.go:42', 'internal/entry/entry.go:83', 'internal/journal/journal.go:10', 'internal/journal/journaltest/journaltest.go:105', 'internal/journal/journaltest/journaltest.go:183', 'internal/journal/paths.go:53', 'internal/journal/paths.go:59', 'internal/journal/records.go:140', 'internal/journal/records.go:167', 'internal/journal/records.go:168', 'internal/journal/records.go:182', 'internal/journal/records.go:198', 'internal/journal/records.go:204', 'internal/journal/records.go:220', 'internal/journal/records_test.go:303', 'internal/journal/store.go:77', 'internal/journal/walk.go:35']
     cited_more: 8
+  engineering/specs/devin-source.md:
+    sha256: c805e80fd585e1a1daef976cfc472bdf190c986aabff21adfd613f173993ffff
+    lines: 206
+    kind: lds-page
+    cited_by: ['internal/source/devin/devin.go:17']
   engineering/specs/doctor.md:
     sha256: 24df7a9535a61c92fa36301d34b55be2d4e79bbd8c1a5e58cc15f0ab3ede7e40
     lines: 114
+    kind: lds-page
+  engineering/specs/llm-client.md:
+    sha256: 935b121f52796e56128c3d563c0c7a8cd2feb8e783030758559a02088749927c
+    lines: 209
+    kind: lds-page
+  engineering/specs/llm-failures.md:
+    sha256: ad0377cf0f94f93b0123ac05b1f07c14385f822c1a775aeb08909b328a44ced1
+    lines: 52
     kind: lds-page
   engineering/specs/locators.md:
     sha256: c1fbe554c286f3e295bdd05b2edb473dda3ce8cf459b9072376f70f4e1620888
@@ -382,6 +373,15 @@ files:
   engineering/specs/output-and-exit.md:
     sha256: 0297792e44e23d7e49bd6207a6ffe8fea116cb6235191ed8bd5dc48eb37f2923
     lines: 152
+    kind: lds-page
+  engineering/specs/pi-source.md:
+    sha256: 0170f76203891dc4ab6e61a37ecfbcc9db86f3630a3d2c004e2d911247132874
+    lines: 680
+    kind: lds-page
+    cited_by: ['internal/source/pi/pi.go:4']
+  engineering/specs/progress-line.md:
+    sha256: 75fccb442e28c2a8e06a914d56717d6ff53e63705b2b56c3727f45d173e31550
+    lines: 157
     kind: lds-page
   engineering/specs/query-verbs.md:
     sha256: 27b88ba510f6b7dafe48314ee969d6da93cee674d2d29049ac90655d133d4203
@@ -425,6 +425,6 @@ files:
     lines: 62
     kind: fixture
   internal/source/pi/testdata/README.md:
-    sha256: 869829da06c769f133c3257f6bd34df7d789b8b8fe084b064ead090741a00df9
+    sha256: 33c7ac9d320a68451863f20342700976c1d4088f612a7a594831ce684f96d9e2
     lines: 199
     kind: fixture
