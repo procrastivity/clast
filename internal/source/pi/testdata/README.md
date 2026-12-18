@@ -4,14 +4,14 @@ Fixtures for the `pi` capture source (`pi-source` Matter, step-03):
 self-contained JSONL session files plus the directory layouts a
 discovery test can point a root at directly. No binary files, nothing
 referenced across repos at test time. The contract these expectations
-follow is `docs/pi-source/decisions.md` ("Contract (step-02)").
+follow is `engineering/specs/pi-source.md` ("Contract").
 
 ## Producing versions
 
 | Pin | Where it produced evidence |
 |---|---|
 | Pi 0.83.0, JSONL header `version` 3 | terminal-multiplexers `apps/transcript-tail/fixtures/pi/` and `notes/06-pi.md`, `notes/18-opencode-pi-refresh.md`; duo `internal/runtime/pi/testdata/` (basic-with-resume, forked, injected-abort shapes) |
-| Pi 0.84.4, JSONL header `version` 3 | qualification of the installed package source (`session-manager.js`, `docs/session-format.md`) and read-only inspection of 31 retained files, 2026-10-13 (decisions.md "Qualification evidence") |
+| Pi 0.84.4, JSONL header `version` 3 | qualification of the installed package source (`session-manager.js`, `docs/session-format.md`) and read-only inspection of 31 retained files, 2026-10-13 (`engineering/reference/pi-format.md`) |
 
 The header does not record the writing Pi version (B1), so no fixture
 claims a per-file writer version. Every `version: 3` fixture is a
@@ -45,7 +45,7 @@ to retained live files; they were re-synthesized with the same structure.
   evidence**; the qualification doc lists the corresponding evidence
   gaps (B2-B8). `constructed-from-live-shape` and
   `constructed-from-prior-art-shape` mean the structure repeats a shape
-  that was observed (S-tags in decisions.md), with synthetic content.
+  that was observed (E-tags in `engineering/reference/pi-format.md`), with synthetic content.
 
 ## Layout: roots
 
@@ -112,9 +112,9 @@ id is `01900000-0000-7000-8000-` plus 12 digits).
 Notes per fixture:
 
 - `basic` (constructed-from-live-shape): basic linear session: model/thinking header entries, two toolCall/toolResult pairs (ids contain `|`), final stop; leaf path == whole file.
-- `resume` (constructed-from-live-shape): resume-append: one header, second user turn two days later appended with no new model_change; the chain continues (S5).
+- `resume` (constructed-from-live-shape): resume-append: one header, second user turn two days later appended with no new model_change; the chain continues (E5).
 - `fork-parent` (constructed-from-prior-art-shape): parent of the --fork pair (4 messages after model/thinking entries).
-- `fork-child` (constructed-from-prior-art-shape): --fork child: new header id + parentSession; parent entry lines byte-identical (same entry ids), then one new turn. Counted on its own (M14, S6).
+- `fork-child` (constructed-from-prior-art-shape): --fork child: new header id + parentSession; parent entry lines byte-identical (same entry ids), then one new turn. Counted on its own (M14, E6).
 - `fork-fresh` (constructed-from-prior-art-shape): fresh --fork with no new entries: copied entries are older than the header, so LastActiveAt must be the header time (not before StartedAt).
 - `branch` (constructed): /tree branch inside one file: u3 re-asks from a1; leaf path = u1,a1,u3,a3 -> user 2 asst 2 (whole-file would be 3/3).
 - `torn-tail` (constructed): torn tail: final line cut mid-field, no newline; verbatim in the copy, excluded from facts, no diagnostic; Lines counts the unterminated line.
@@ -188,7 +188,7 @@ Notes per fixture:
 - No real Pi byte content: structure only. Nothing here proves how Pi
   1) writes a `/fork` or `/clone` file (path-only copy, label drop), 2)
   writes a v1/v2 file, 3) leaves a glued line, or 4) lays out a flat
-  custom `sessionDir` (decisions.md B3-B6).
+  custom `sessionDir` (`engineering/reference/pi-format.md` B3-B6).
 - `custom`, `custom_message`, `label`, `branch_summary` and
   `bashExecution` entries are absent: they were never seen live and
   carry no fact; an unknown entry type is covered by "nothing else

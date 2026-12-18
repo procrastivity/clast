@@ -24,7 +24,7 @@ is on `PATH`. Set `CLAST_VERSION` to pin a release tag instead of the
 latest release, and `CLAST_INSTALL_DIR` to install somewhere else. Release
 binaries exist for Linux amd64 and macOS arm64 only. The installer works
 from the first release that publishes `clast-install.sh`. For the
-details, see [docs/release.md](docs/release.md).
+details, see [docs/getting-started/install.md](docs/getting-started/install.md).
 
 `curl | sh` runs the fetched installer before any checksum check. The
 installer verifies the binary against `SHA256SUMS` from the same release
@@ -130,7 +130,7 @@ action.
 tags with the generated notes, pushes, and watches the release run.
 `contrib/release --unstable` starts an unstable build of `main` and
 watches it. See
-[docs/release.md](docs/release.md). CHANGELOG.md is generated per
+[engineering/implementation/release.md](engineering/implementation/release.md). CHANGELOG.md is generated per
 release, never committed.
 
 ## Design of record
@@ -140,5 +140,6 @@ decisions (ADRs), product, architecture, specs and reference pages,
 kept with [lds](https://github.com/procrastivity/lds). Code comments
 cite older ids (M-, V-, S- and D-numbers);
 [former-ids](engineering/reference/former-ids.md) maps each one to the
-page that now holds it. What building each Matter forced lands in
-`docs/<matter>/decisions.md` here.
+page that now holds it. A Matter that forces a decision records it in
+these pages: an ADR when the choice passes the ADR test, otherwise the
+spec, reference or implementation page of its subject.

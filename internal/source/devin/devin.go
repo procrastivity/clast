@@ -14,7 +14,7 @@
 // writes it, never invokes the Devin executable, and never reads the
 // auto-written transcripts/*.json ATIF files (they can be stale or
 // orphaned; the database is the only capture source). The contract
-// lives in docs/devin-source/decisions.md.
+// lives in engineering/specs/devin-source.md.
 package devin
 
 import (
