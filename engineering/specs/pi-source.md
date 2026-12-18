@@ -1,46 +1,73 @@
 # The pi capture source
 
-This file records the calls that building the Pi capture source forced.
-The wip Matter `pi-source` (under BDS-201, `pi-devin-sources` in
-HANDOFF §4 item 1) set the intent; the sealed `source-capture-policy`
-Matter (BDS-261, `docs/source-capture-policy/decisions.md`) supplies
-the selection predicate, the absent-versus-failed distinction, and the
-outcome/exit table. Pi is a local `source.FileTail` source modeled on
-`internal/source/claude`; `internal/source/amp` (network) and
-`internal/source/devin` (SQLite) are not models for it.
+**Date**: 2026-10-13
 
-The calls below are what the Go package `internal/source/pi` must do.
-They use only the existing seams (`source.Source`, `Presence`,
-optionally `TranscriptRenderer` / `TranscriptReader`) and the existing
-capture verb. Evidence tags (S1-S10, B1-B10) refer to the step-01
-section above. "Item diagnostic" means a `source.Diagnostic`: stderr,
-never changes the exit. "Source failure" means `Discover` returns an
-error: sweep discloses it and exits 0, explicit `--harness pi` exits 1
-`capture.source-unavailable` (shared policy; not re-decided here).
+**Status**: implemented
 
-### 0. Position in the shared policy
+---
+
+## Overview
+
+The pi source captures Pi coding-agent sessions. Pi writes each session
+as one JSONL file, so pi is a local `source.FileTail` source, modeled on
+`internal/source/claude`. The amp source (network) and the devin source
+(SQLite) are not models for it.
+
+This page is the contract that the Go package `internal/source/pi`
+implements. The package uses only the existing seams (`source.Source`,
+`Presence`, and optionally `TranscriptRenderer` / `TranscriptReader`)
+and the existing capture verb. The shared capture policy supplies the
+selection predicate, the absent-versus-failed distinction and the
+outcome and exit table: see
+[The capture selection policy](capture-policy.md),
+[Session sources](../architecture/sources.md) and [Capture](capture.md).
+
+Two kinds of evidence tag appear below. E1–E10 are the supported
+evidence and B1–B10 are the evidence gaps, both in the
+[Pi session format](../reference/pi-format.md) reference.
+
+- "Item diagnostic" means a `source.Diagnostic`: it goes to stderr and
+  never changes the exit code.
+- "Source failure" means `Discover` returns an error. A sweep discloses
+  it and exits 0. An explicit `--harness pi` exits 1 with
+  `capture.source-unavailable`. This is the shared policy, not a pi
+  decision.
+
+**Related Documents**:
+
+- [Pi session format](../reference/pi-format.md)
+- [Pi source fixtures and validation](../implementation/pi-validation.md)
+- [Harness storage map](../reference/harness-storage.md)
+- [Constraints every source obeys](source-constraints.md)
+
+---
+
+## Contract
+
+### Position in the shared policy
 
 Pi is `source.FileTail` and local. It joins a bare sweep unless listed
 in `capture.exclude`; `capture --harness pi` captures it regardless of
 exclusion; there is no `capture.pi.auto` setting. Absent storage is a
 quiet `(nil, nil, nil)` from `Discover` on sweeps; `Present` makes the
 explicit path disclose it. Registry name `pi`, so the journal directory
-is `pi-<native-id>` (M11).
+is `pi-<native-id>` ([ADR-0006](../decisions/0006-session-identity.md)).
 
-### 1. Artifact name, format string, version gate
+### Artifact name, format string and version gate
 
 - **Artifact:** `transcript.jsonl`, the journal default. Pi's file is
   already JSONL, so `TranscriptFingerprint.Artifact` stays empty (claude
   precedent; devin and amp needed a non-default name, Pi does not). The
   bytes are the Pi file, unchanged, including the header line and any
-  torn tail. No sidecars exist (S1: nothing else lives in the tree).
+  torn tail. No sidecars exist (E1: nothing else lives in the tree).
 - **`transcript.format`: `pi-jsonl-v3`.** The number is the Pi header
-  `version` the parser was qualified against (S2), not the Pi release.
+  `version` the parser was qualified against (E2), not the Pi release.
   It is stamped only when the header says `3`.
 - **Version gate (Discover, re-checked by Capture).** Supported set is
   exactly `{3}`.
   - `version` 1 or 2: Pi migrates these in place on its next open
-    (step-01 "Append vs rewrite"), and no sample of either exists (B2).
+    ("Append vs rewrite vs truncation" in the
+    [format reference](../reference/pi-format.md)), and no sample of either exists (B2).
     Not captured; item diagnostic
     `pi: <path>: unsupported session version N (supported: 3)`.
     The session converges by itself: once Pi opens and migrates it, the
@@ -59,12 +86,12 @@ is `pi-<native-id>` (M11).
 - A future decision to change fact rules does not retrigger recapture
   (hash unchanged); same limit as claude. Not addressed here.
 
-### 2. Discovery
+### Discovery
 
 **Roots clast can honor without running Pi.** clast sees only its own
 process environment and the files on disk.
 
-| Relocator (step-01) | Honored? | Rule |
+| Relocator | Honored? | Rule |
 |---|---|---|
 | `--session-dir` flag | No | clast never sees Pi's argv. Named limit |
 | env `PI_CODING_AGENT_SESSION_DIR` | Yes | `~` expanded; must be absolute after expansion |
@@ -76,7 +103,7 @@ process environment and the files on disk.
   `~/.pi/agent`.
 - **Effective root** follows Pi's precedence minus the flag: env
   session dir, else global settings `sessionDir`, else
-  `<agentDir>/sessions` (S1).
+  `<agentDir>/sessions` (E1).
 - **Candidate roots, in order:** effective root, `<agentDir>/sessions`,
   `~/.pi/agent/sessions`, de-duplicated by cleaned path (best-effort
   `EvalSymlinks`). The extra two are history: a user who later set an
@@ -91,7 +118,7 @@ process environment and the files on disk.
 - **Fixture seam:** `NewAt(root)` replaces the whole candidate list with
   one root, like `claude.NewAt`.
 
-**Walk shape (S1).** For each candidate root that exists: read its
+**Walk shape (E1).** For each candidate root that exists: read its
 entries. `*.jsonl` files directly in the root (flat layout) and
 `*.jsonl` files one level down in each subdirectory (per-cwd layout)
 are candidates. Symlinked directories and files are followed (`os.Stat`;
@@ -104,12 +131,12 @@ other suffixes are ignored without comment.
 Pi's own header scan cap).** The first line must be a JSON object with
 `type=="session"`, a string `id` matching Pi's id rule
 `^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$`, and `version==3`
-(section 1). The id rule is a security boundary, not politeness: the id
+(see "Artifact name, format string and version gate"). The id rule is a security boundary, not politeness: the id
 becomes a journal directory name (`pi-<id>`, `journal/paths.go:22`),
 and a hand-edited or imported header could carry `../`.
 The header must be the first line. Pi would also accept junk lines
 before the header (it skips unparseable lines when searching); clast is
-stricter on purpose, since Pi never writes that shape (S9).
+stricter on purpose, since Pi never writes that shape (E9).
 
 Outcome per candidate file:
 
@@ -120,9 +147,9 @@ Outcome per candidate file:
 | first line unparseable (newline-terminated), or JSON but not `type=="session"`, or `id` missing or not a string | item diagnostic, skipped |
 | `id` fails the id rule | item diagnostic, skipped |
 | header line longer than 1 MiB | item diagnostic, skipped |
-| `version` != 3 | item diagnostic (section 1), skipped |
+| `version` != 3 | item diagnostic (see "Artifact name, format string and version gate"), skipped |
 | open or stat error | item diagnostic, skipped |
-| valid header, no entries (header-only) | discovered and captured (section 7) |
+| valid header, no entries (header-only) | discovered and captured (see "Malformed input") |
 
 **Absent / empty / unreadable root.**
 - Every candidate root missing: `Discover` returns `(nil, nil, nil)`.
@@ -138,15 +165,15 @@ Outcome per candidate file:
 
 `Discovered` = `{NativeID: header id, Path: file path, ModTime: file
 mtime}`. `ModTime` is a liveness hint only; it is never compared for
-freshness (section 6).
+freshness (see "Freshness and fingerprint").
 
-### 3. Session identity, duplicates, forks
+### Session identity, duplicates and forks
 
-- **Native id = header `id`** (S2). Pi opens a file by its header id
+- **Native id = header `id`** (E2). Pi opens a file by its header id
   (`sessionId = header.id`, `session-manager.js` `_setSessionFile`), not
-  by the filename, so the header is Pi's own authority. M11: no uuid
+  by the filename, so the header is Pi's own authority. [ADR-0006](../decisions/0006-session-identity.md): no uuid
   assumption anywhere; ids may be any string passing the id rule
-  (`--session-id`, step-01 "File name").
+  (`--session-id`; "File name" in the [format reference](../reference/pi-format.md)).
 - **Filename is a cross-check only.** Filename is split at the first
   `_` into `<ts>_<id>`. If the id part differs from the header id, or
   the name has no `_`, the header id wins and an item diagnostic
@@ -154,7 +181,7 @@ freshness (section 6).
   the file is still captured. Header-vs-filename timestamp is not checked.
 - **Duplicate header ids across files (B7).** Normal Pi operation never
   produces two files with one header id, but `importFromJsonl` copies a
-  file with its original header (step-01 "Resume behavior"). The journal
+  file with its original header ("Resume behavior" in the [format reference](../reference/pi-format.md)). The journal
   key is `(pi, id)`, so two files cannot both be captured. Rule: within
   one `Discover`, among files sharing a header id, the one with the
   newest `ModTime` is returned (ties: lexicographically smallest path);
@@ -165,30 +192,29 @@ freshness (section 6).
   other copy's divergent content (the default recapture posture). No
   evidence says this occurs (B7); the diagnostic makes it visible.
   Whole-file dedupe never looks at entry ids.
-- **Forks are separate sessions.** A fork has its own header id (S6),
+- **Forks are separate sessions.** A fork has its own header id (E6),
   so it is its own journal session with its own counts and its own
   transcript copy, including the copied history. `parentSession` is not
   a `Facts` field and no shared model has a slot for it; it stays
   readable in the captured header line. Nothing resolves it to a parent
   session key.
-- **Cross-session fork dedup is out of scope**, per M14 and the fork-dedup constraint in
-  [engineering/specs/source-constraints.md](../../engineering/specs/source-constraints.md): clast keys content on entry id when a
+- **Cross-session fork dedup is out of scope**, per the entry-id rule and the fork-dedup constraint in
+  [Constraints every source obeys](source-constraints.md): clast keys content on entry id when a
   feature counts or diffs inside a transcript; deduping copied history
   across a fork family is a consumer (wake) concern. Capture never
   subtracts, hides, or links parent history.
 
-### 4. Correlation and timestamps
+### Correlation and timestamps
 
 - **`Correlate`** reads only the header line: `cwd` if it is a
-  non-empty absolute path, else `""` (projectless, still captured; M17
-  empty-means-no-fact). It is passed through lexically as Pi wrote it:
-  no `EvalSymlinks`, no slug decoding (the slug is lossy; S1/B10). The
+  non-empty absolute path, else `""` (projectless, still captured; as in
+  [ADR-0010](../decisions/0010-worktrees-are-session-facts.md), empty means no fact). It is passed through lexically as Pi wrote it:
+  no `EvalSymlinks`, no slug decoding (the slug is lossy; E1/B10). The
   registry then resolves it with `ResolveCurrentClone`, exactly as for
   claude. A session run through a symlinked path still resolves to the
   registered checkout, because the registry matches on git's resolved
   common-dir; `Project.Path` keeps the literal header cwd. A cwd that is
-  no longer a git checkout stays projectless (B10; Stage 3 evidence,
-  `TestConvergenceSymlinkedCwd`).
+  no longer a git checkout stays projectless (B10; `TestConvergenceSymlinkedCwd`).
   Forks carry the target cwd in their own header (`forkFrom` writes
   `resolvedTargetCwd`), so a cross-project `--fork` correlates to the
   project where it now lives. An unreadable file is an item diagnostic
@@ -200,7 +226,7 @@ freshness (section 6).
   parseable entry `timestamp`** (ISO, every entry type counts, as
   bookkeeping counts for claude). Entry ISO `timestamp` is used, not
   `message.timestamp` (unix ms): the ISO field exists on all entry types,
-  the ms field only on messages (S10). Unparseable timestamps are
+  the ms field only on messages (E10). Unparseable timestamps are
   skipped; an unparseable header timestamp leaves `StartedAt` zero and
   the verb falls back to capture time for the shard.
   `LastActiveAt` takes the max over **all** entries, not only the leaf
@@ -208,17 +234,17 @@ freshness (section 6).
   still activity.
 - The header term in the max is load-bearing: copied fork history
   carries older entry timestamps than the fork's own header (live fork:
-  first entry 44 s before the header, S6), so without it a fresh fork
+  first entry 44 s before the header, E6), so without it a fresh fork
   would have `LastActiveAt < StartedAt`.
 
-### 5. Facts
+### Facts
 
-`Facts.Branch` is `""`: Pi records no git branch (S2, S3). Pi's
+`Facts.Branch` is `""`: Pi records no git branch (E2, E3). Pi's
 conversation branch (tree leaf) is not a git fact.
 
 **Counts are leaf-path counts (the active branch), not whole-file.**
 Definition: the leaf is the last non-header line that parsed as an entry
-with a string `id` (exactly Pi's `_buildIndex`, S7). Walk `parentId`
+with a string `id` (exactly Pi's `_buildIndex`, E7). Walk `parentId`
 from the leaf to a `null` parent, with last-occurrence-wins for a
 duplicate id (Pi's `byId` map) and a visited set against cycles.
 Over that path:
@@ -233,19 +259,19 @@ Over that path:
   types. Later `type=="session"` lines (Pi's own comments mention a
   past duplicate-header bug) are ignored and never become the leaf.
 - Entries injected by an extension through `sendUserMessage` are stored
-  as ordinary `user` messages (note 18 §5) and count as user. Pi's format
+  as ordinary `user` messages and count as user. Pi's format
   cannot tell them apart. Named limit.
 
-Why the leaf path and not the whole file (the step-01 divergence):
+Why the leaf path and not the whole file:
 1. It is Pi's own definition of "the conversation" (`buildSessionContext`
    walks leaf to root) and matches the devin precedent (on-chain only).
    A count over every line includes alternatives the user abandoned.
 2. The leaf is the last line, so the leaf path is a pure function of the
-   file bytes (S7). Together with the whole-file sha256 (section 6) the
+   file bytes (E7). Together with the whole-file sha256 (see "Freshness and fingerprint") the
    fact cannot go stale relative to the fingerprint: any leaf move
    appends a line.
 3. Live cost is nil: all 31 live files are linear and both definitions
-   agree on every file (validated, see "Validation" below), so the choice
+   agree on every file (validated against the retained store), so the choice
    only bites once `/tree` branching or `--fork` copies of branched
    files appear (B3).
 
@@ -255,7 +281,7 @@ fall back to whole-file counts and emit one item diagnostic
 `pi: <path>: leaf path broken at <id>; counts are whole-file`.
 Over-counting damaged files is safer than silently under-counting.
 Memory: one small record per entry (id, parent id, role, substantive
-flag), no message bodies, so facts never materialize prompt text (M10).
+flag), no message bodies, so facts never materialize prompt text ([ADR-0005](../decisions/0005-store-bytes-not-semantics.md)).
 Line size bound: 16 MiB, as claude (`maxLineSize`); a longer line is
 bad-line counted (and therefore may break the chain, which triggers the
 fallback above).
@@ -263,7 +289,7 @@ fallback above).
 **`Substantive`** = the leaf path contains at least one `assistant`
 message with a non-empty `content` array and `stopReason != "error"`.
 Not `Counts.Assistant >= 1` (claude's rule) because Pi creates the file
-only at the first assistant message (S8), so nearly every Pi file has
+only at the first assistant message (E8), so nearly every Pi file has
 one, and live files include assistant messages with `stopReason`
 `error`/`aborted` and zero content blocks (5 of 1261). A session whose
 only reply is a provider error did nothing and should auto-dismiss as a
@@ -277,13 +303,13 @@ Live: 31/31 files substantive under both rules.
   but `Facts` has no field and none is added; they remain in the
   artifact for readers.
 - Cost, token totals (B9): not extracted.
-- Tool-call and tool-result counts: derivable (S4) but
+- Tool-call and tool-result counts: derivable (E4) but
   `journal.SessionCounts` has only `User` and `Assistant`; not added
-  (section 9).
+  (see "Shared model and seams").
 - Session display name (`session_info`), labels, compaction state: stay
   in the artifact.
 
-### 6. Freshness and fingerprint
+### Freshness and fingerprint
 
 `TranscriptFingerprint{Format: "pi-jsonl-v3", Lines, SHA256}` is
 computed in the single-pass tee over exactly the bytes written, like
@@ -294,28 +320,28 @@ default `Unchanged` verdict compare like for like).
 
 **The `FingerprintFile` default suffices; `Unchanged` is not
 implemented.** The verb's default compares `lines` and `sha256` of the
-live file with the prior record. Walking the Pi-specific write
-behaviors (step-01):
+live file with the prior record. The Pi-specific write behaviors
+([format reference](../reference/pi-format.md)):
 
 | Event | Effect on bytes | Default verdict |
 |---|---|---|
-| resume / new turn (S5, S8) | appended lines | changed (both fields) |
+| resume / new turn (E5, E8) | appended lines | changed (both fields) |
 | newline repair on open (`appendFileSync "\n"`) | +1 byte, same line count | changed (sha256) |
 | truncate then regrow to the same line count | different bytes | changed (sha256); `lines` alone would say unchanged |
 | pre-v3 in-place rewrite (B2) | whole file rewritten | changed; see below |
 | `touch` / mtime change with identical bytes | none | unchanged (mtime is never evidence) |
-| `/tree` leaf move | in memory only; the next append is the new leaf, so bytes change then (S7) | changed once the next line lands |
-| fork created (S6) | new file only; parent untouched | parent unchanged |
+| `/tree` leaf move | in memory only; the next append is the new leaf, so bytes change then (E7) | changed once the next line lands |
+| fork created (E6) | new file only; parent untouched | parent unchanged |
 
 What `Unchanged` (the default) compares: the live file's whole-byte
 sha256 and line count against `prior.Transcript`. The sha256 is the
 verdict; `Lines` is a cheap early field. Why that is the right unit:
-every fact in section 5 is a pure function of the file bytes, so equal
+every fact in "Facts" is a pure function of the file bytes, so equal
 bytes imply equal facts. No timestamp, size, mtime, or `ModTime`
 shortcut is claimed.
 
 The pre-v3 rewrite cannot overwrite a committed capture, because v1/v2
-files are never captured (section 1): a rewrite that completes yields a
+files are never captured (see "Artifact name, format string and version gate"): a rewrite that completes yields a
 new v3 file that is then captured as a first capture or as a changed
 recapture of a v3 prefix. A reader that catches the rewrite midway sees a
 header already stamped v3 (Pi migrates in memory first) followed by a
@@ -328,7 +354,7 @@ not legitimately shrink, a torn read is a prefix of the file that
 converges at the next sweep, and a veto would need prior bytes to prove
 "worse". `JournalScope` is not needed (no cross-run state).
 
-### 7. Malformed input
+### Malformed input
 
 The copy is always verbatim and total: Capture never edits, trims, or
 drops bytes. What varies is what the facts see and what is disclosed.
@@ -338,9 +364,9 @@ drops bytes. What varies is what the facts see and what is disclosed.
 | Unparseable line mid-file (including a glued two-object line from the pre-0.84.3 newline defect, and an oversize line) | kept | skipped, counted | one aggregated item diagnostic per capture: `pi: <path>: N unparseable line(s) skipped (first at line L)`; capture succeeds |
 | Entry line that is JSON but has no string `id` | kept | skipped, counted as unparseable | same diagnostic |
 | **Torn tail**: final line unterminated and not valid JSON | kept, including the partial line | partial line excluded from facts and from the bad-line count | no diagnostic, no `Incomplete`: transient on a live file. Counted in `Lines` (FingerprintFile semantics) |
-| Unterminated final line that is valid JSON | kept | included (Pi's loader parses it too, S9) | none |
+| Unterminated final line that is valid JSON | kept | included (Pi's loader parses it too, E9) | none |
 | Header-only file (valid header, nothing else) | kept | counts 0, `Substantive` false, `StartedAt` = header timestamp | captured; the verb's no-op auto-dismissal applies |
-| Zero-byte file | not captured | | skipped at Discover (section 2); if it empties between Discover and Capture, header check fails: item diagnostic |
+| Zero-byte file | not captured | | skipped at Discover (see "Discovery"); if it empties between Discover and Capture, header check fails: item diagnostic |
 | First line not a header, or version != 3 at Capture time (file changed after Discover) | staged copy discarded | | `Capture` returns an error: item diagnostic, committed capture stands (verb behavior) |
 | Header `id` at Capture differs from `d.NativeID` (file replaced) | discarded | | `Capture` error: item diagnostic |
 | Read error mid-copy | discarded | | `Capture` error: item diagnostic |
@@ -350,7 +376,7 @@ Why the torn tail stays in the copy (not truncated at the last
 newline): the default `Unchanged` re-hashes the live file; a copy that
 dropped the partial bytes would never match, so a stalled torn tail
 (crashed Pi) would be re-captured on every sweep. A verbatim copy is a
-fixpoint. It also keeps the "artifact == source bytes" promise (M13).
+fixpoint. It also keeps the "artifact == source bytes" promise ([Session sources](../architecture/sources.md)).
 Why not an error: a live Pi session is the main case, and it would be
 uncapturable whenever a write is in flight. Why not `Incomplete`: the
 flag means the source's own check could not prove the bytes cover the
@@ -363,7 +389,7 @@ A bad line that sits permanently mid-file (the stalled torn tail after
 Pi appended `\n`) is disclosed on each capture of that file, not on
 each sweep: unchanged sessions are skipped before any parse.
 
-### 8. Failure boundaries
+### Failure boundaries
 
 | Condition | Bare sweep | Explicit `--harness pi` |
 |---|---|---|
@@ -387,7 +413,7 @@ No Pi condition is a whole-source failure except "roots exist and none
 can be enumerated". Explicit and sweep differ only at the root level,
 exactly as for claude.
 
-### 9. Shared model and seam amendments
+### Shared model and seams
 
 **None needed.** Specifically:
 - `source.Source` / `Facts` / `Discovered`: used as is. No new `Facts`
@@ -399,21 +425,16 @@ exactly as for claude.
   implemented, with reasons above. `TranscriptRenderer` /
   `TranscriptReader` are optional and out of scope for capture; if
   added later they declare `pi-jsonl-v3` and must follow the leaf path
-  for turns and pair `toolCall.id` with `toolResult.toolCallId` (S4).
+  for turns and pair `toolCall.id` with `toolResult.toolCallId` (E4).
 - Registry: one mechanical row in `registry.All` (not an amendment).
   No change to `capture.exclude` validation beyond the new name
   becoming implemented.
-- MODEL §7/M13 and SOURCES §3 need documentation touch-ups only:
-  SOURCES §3's `pi` row should name the four relocators and the
-  flat-versus-per-cwd layouts (surprise 1), and the "DAG" wording is
-  right for the format but the active conversation is the leaf path.
 
 ### Asymmetric examples
 
 Synthetic, placeholder text only (`T`). `u`/`a` are ids; each line is
-abbreviated to `type/role id<-parent`. All were run through a throwaway
-implementation of this contract in the scratch directory
-(`contract.py`); outputs below are its results.
+abbreviated to `type/role id<-parent`. Each was run through a throwaway
+implementation of this contract; the outputs below are its results.
 
 1. **Fork counted separately, shared ids kept.** Parent file P (header
    id `AAAA`, ts day 1): `u1<-null`, `a1<-u1`, `u2<-a1`, `a2<-u2`.
@@ -448,8 +469,8 @@ implementation of this contract in the scratch directory
    Plausible-wrong B: fail the capture on the partial line: a live
    session is uncapturable whenever a write is in flight.
 5. **Truncate and regrow to the same line count.** Captured file has 5
-   lines (sha S1). Later the file again has 5 lines with different
-   bytes (rewrite, or a replaced file; sha S2). Chosen: changed,
+   lines (sha X). Later the file again has 5 lines with different
+   bytes (rewrite, or a replaced file; sha Y). Chosen: changed,
    recapture (sha256 decides). Plausible-wrong: compare `Lines` or size
    or mtime: unchanged, stale transcript stays curated against changed
    content. Converse: a `touch` with identical bytes is unchanged and
@@ -480,7 +501,7 @@ implementation of this contract in the scratch directory
 
 ### Settled calls (owner, 2026-10-13)
 
-The three questions raised at the end of step-02 are closed:
+The owner settled three open questions on 2026-10-13:
 
 1. **No `capture.pi.roots` config key now.** The roots clast cannot see
    (the `--session-dir` flag, project-level `.pi/settings.json`) are a
@@ -488,12 +509,12 @@ The three questions raised at the end of step-02 are closed:
    install using only those relocators is not discovered; the doc and
    any user-facing text must say so rather than imply full coverage.
 2. **Duplicate header ids: newest `ModTime` wins** (tie: smallest
-   path), every loser gets a diagnostic (section 3). Final.
-3. **Counts are leaf-path counts** (section 5), with the whole-file
+   path), every loser gets a diagnostic (see "Session identity, duplicates and forks"). Final.
+3. **Counts are leaf-path counts** (see "Facts"), with the whole-file
    fallback only for a broken path. Final; whole-file comparability with
    claude is not a goal.
 
-### Pinned details the step-02 text left implicit
+### Pinned details
 
 - **Blank lines.** A line that is empty or only whitespace is neither a
   bad line nor an entry (Pi skips it too). It still counts as a line in
@@ -510,9 +531,9 @@ The three questions raised at the end of step-02 are closed:
   long for the filesystem fails at stage/commit, which is an item
   diagnostic through the verb, not a Discover rule.
 - **No decoding of message text** anywhere in discovery or facts
-  (M10). Correlation reads only line 1.
+  ([ADR-0005](../decisions/0005-store-bytes-not-semantics.md)). Correlation reads only line 1.
 
-## Recapture and recovery (Stage 3)
+## Recapture and recovery
 
 Proven through the public `capture.Run` path over fixture-root copies
 and a temporary journal (tests in `internal/source/pi`):
@@ -543,21 +564,21 @@ and a temporary journal (tests in `internal/source/pi`):
 
 Remaining limitations:
 
-1. A failed `stage.Commit` in the capture verb leaves its
-   `.capture-*` staging directory in the journal root (the verb does not
-   call `Discard` on that path). Shared code, logged in the backlog; no
-   data is lost and the next sweep repairs the session.
+1. A failed `stage.Commit` in the capture verb discards its
+   `.capture-*` staging directory, so no stray stage survives
+   (`internal/verbs/capture/capture.go`). No data is lost, and the next
+   sweep repairs the session.
 2. Cancellation reaches the caller as a classified `internal.capture`
    error carrying the message "context canceled";
    `errors.Is(err, context.Canceled)` is false after `Run`. Shared
    behavior.
 3. Symlinked cwd (B10): observed behavior differs from the sentence in
-   section 4 ("stays projectless"). The registry matches on git's
+   "Correlation and timestamps" ("stays projectless"). The registry matches on git's
    absolute common-dir, which git resolves, so a header cwd that is a
    symlink to a registered checkout resolves to that project, and
    `Project.Path` keeps the literal header cwd. A checkout moved or
    removed since the session, or a cwd that is not a git checkout,
-   still gives no project. Section 4 now states this observed behavior.
+   still gives no project.
 4. A header-id change before a sweep is a different session (its own
    key, with the filename-id diagnostic); the old key keeps its last
    capture and is never merged or deleted.
@@ -566,7 +587,7 @@ Remaining limitations:
 6. A session whose file is permanently malformed is disclosed once per
    capture, not per sweep (unchanged sessions skip the parse).
 7. A fact-rule change does not retrigger recapture (hash unchanged), as
-   in section 1.
+   in "Artifact name, format string and version gate".
 8. Two files sharing a header id (B7): if both grow, the winner can
    change and the stored copy is replaced by the other file's content.
 9. Commit and `session.json` write are two steps; a crash between them
@@ -594,11 +615,11 @@ ignored by facts. Optional additions seen in 0.84-era data
 |---|---|---|
 | header `version` 1, 2, missing, or non-integer | skipped, `unsupported session version` diagnostic | B2 |
 | header `version` 4 or higher (v4 harness files) | same | B8 |
-| header not on line 1; file starting with a non-header line | skipped, diagnostic | step-02 section 2 |
+| header not on line 1; file starting with a non-header line | skipped, diagnostic | "Discovery" |
 | header line over 1 MiB | skipped, diagnostic | Pi's own scan cap |
 | id failing `^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$` | skipped, diagnostic | journal path safety |
 | `--session-dir` and project-level `sessionDir` stores | not discovered | settled call 1 |
-| per-file writer version, cost/tokens, tool-call counts, model/provider, parent linkage as facts | not extracted | B1, B9, section 9 |
+| per-file writer version, cost/tokens, tool-call counts, model/provider, parent linkage as facts | not extracted | B1, B9, "Shared model and seams" |
 | `/fork` or `/clone` files, `/tree` files, `custom*`/`label`/`branch_summary`/`bashExecution` entries | captured verbatim, counted by the generic rules; shapes are source-evidence only | B3, B4 |
 | duplicate header ids across files | one winner captured, others diagnosed | B7 |
 | Windows path forms, non-Unix cwd encodings | out of scope | not qualified |
@@ -609,13 +630,14 @@ format version is the only gate.
 
 ### Unresolved essential assumptions
 
-None blocks step-04, but each is an assumption someone may need to
-confirm; none was settled by evidence:
+Each is an assumption someone may need to confirm; evidence settled
+none of them:
 
 1. **Registry correlation of a lexical cwd.** `registry.ResolveCurrentClone`
    is assumed to accept the header cwd exactly as claude's `cwd` field is
-   accepted (no trailing-slash or symlink normalization by the source).
-   Not exercised against symlinked checkouts (B10).
+   accepted (no trailing-slash normalization by the source). A symlinked
+   checkout is exercised by `TestConvergenceSymlinkedCwd` (B10; see
+   "Correlation and timestamps").
 2. **Environment visibility.** Whether `PI_CODING_AGENT_*` is set in the
    environment of clast hook/cron runs is unknown (B6). The default
    history roots mitigate it.
@@ -636,13 +658,15 @@ confirm; none was settled by evidence:
 
 `Transcript.SHA256` is the whole-byte sha256 of the copied file;
 `Lines` is the newline count (plus one for an unterminated final line).
-The sha256 is the verdict (section 6). **Triggers recapture:** appended
+The sha256 is the verdict (see "Freshness and fingerprint"). **Triggers recapture:** appended
 lines, newline repair, any byte change including a same-size or
 same-line-count rewrite, truncate-then-regrow, a torn tail that is later
 completed. **Does not trigger recapture:** `touch` or mtime change with
 identical bytes, a fork being created (the parent is untouched), a
-change to clast's own fact rules (hash unchanged, section 1), and source
+change to clast's own fact rules (hash unchanged, "Artifact name, format string and version gate"), and source
 deletion (the last capture stays).
+
+## Operating notes
 
 1. The default `since` window hides sessions older than the window:
    daily `sessions --harness pi` can show 0 for a store whose newest
@@ -650,5 +674,7 @@ deletion (the last capture stays).
 2. `PI_CODING_AGENT_DIR` alone does not scope or hide the store (the
    default root stays a candidate). Scope a dogfood with a temp `HOME`.
 
-- Requalify when Pi bumps the header version or ships the v4
-  `JsonlSessionRepo` into the sessions tree (B8).
+## When to requalify
+
+Requalify the source when Pi bumps the header version or ships the v4
+`JsonlSessionRepo` into the sessions tree (B8).

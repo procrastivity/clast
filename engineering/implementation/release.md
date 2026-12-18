@@ -1,9 +1,10 @@
 # Release process
 
-This page records how a clast release is made, what it publishes, and
-what the curl installer does and does not promise. The rationale for the
-shared shape is in toolsmith's `assets/playbook/release-and-hygiene.md`.
-This page records only what is specific to clast.
+This page records how a clast release is made and what it publishes.
+[The curl installer](../reference/installer.md) has its own page. The
+rationale for the shared shape is in toolsmith's
+`assets/playbook/release-and-hygiene.md`. This page records only what is
+specific to clast.
 
 ## The one human action
 
@@ -27,7 +28,7 @@ The workflow runs only for a plain `vX.Y.Z` tag. A tag such as
 
 ## Cutting a release
 
-`contrib/release` makes the tag push repeatable (toolsmith T33). Run it
+`contrib/release` makes the tag push repeatable (toolsmith decision T33). Run it
 from a clean `main` in the dev shell, with `gh` logged in:
 
 ```sh
@@ -109,7 +110,7 @@ Ctrl-C stops the watch, not the run. The driver prints the same resume
 command and exits with status 130. Run that command when the run passes.
 
 The driver does not watch, and polls the release assets for up to 1800
-seconds as before, in these cases:
+seconds, in these cases:
 
 - you give `--no-watch`;
 - `gh` is not on `PATH`, or is not logged in;
@@ -218,7 +219,7 @@ Each release publishes exactly these assets:
 |---|---|
 | `clast-linux-amd64` | Static binary, Linux amd64. |
 | `clast-darwin-arm64` | Static binary, macOS arm64. |
-| `clast-install.sh` | The curl installer (`scripts/install.sh`). |
+| `clast-install.sh` | [The curl installer](../reference/installer.md) (`scripts/install.sh`). |
 | `SHA256SUMS` | Checksums of the two binaries only. |
 | `CHANGELOG.md` | The full generated history. |
 
@@ -245,17 +246,13 @@ bytes. It checks these results:
 
 Tags `v0.0.1` through `v0.0.8`, and their GitHub releases, come from the
 legacy clast. That history is not an ancestor of the current `main`, and
-its releases publish only a `procrastivity-clast-<version>.tgz`. Two
-facts follow:
+its releases publish only a `procrastivity-clast-<version>.tgz`, with no
+`clast-install.sh`.
 
-- `git describe --match 'v[0-9]*'` finds no release tag on `main`. The
-  version stamp falls back to the commit hash until the first release of
-  this history.
-- Until that release, `releases/latest` resolves to the legacy `v0.0.8`,
-  which has no `clast-install.sh`. The curl command above returns 404.
-
-So the first release of this history had to use a tag above `v0.0.8`.
-It was `v0.1.0`, and the bump flags count from the newest tag on `main`
-since then. In a clone where `HEAD` cannot reach a release tag of this
-history, `contrib/release` sees the legacy tags out of reach and stops
-the bump flags. It does not count from `v0.0.0`.
+The first release of the current history is `v0.1.0`, above the legacy
+tags. The bump flags count from the newest release tag that `HEAD` can
+reach. In a clone where `HEAD` cannot reach a release tag of this history,
+`contrib/release` sees only the legacy tags, out of reach, and stops the
+bump flags. It does not count from `v0.0.0`. The installer works only
+with a release of this history, so `CLAST_VERSION` must name `v0.1.0` or
+later.

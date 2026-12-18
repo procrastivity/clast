@@ -1,5 +1,14 @@
 # Pi session format
 
+This page records how Pi stores its sessions on disk, as qualified on
+2026-10-13 against the installed Pi 0.84.4 package and a read-only
+retained store. It is the evidence behind the
+[pi source contract](../specs/pi-source.md). The code in `internal/source/pi` is
+authoritative where the two differ. The short form of the storage
+facts is the pi row of the [harness storage map](harness-storage.md).
+
+Each fact cites the Pi package source by file and line, as of 0.84.4.
+
 ## Versions examined
 
 - **Installed Pi: 0.84.4** (`pi --version`), package
@@ -14,9 +23,9 @@
   per-cwd directories under `~/.pi/agent/sessions`, files dated
   2026-08-03 .. 2026-09-15 (spanning 0.83.x and 0.84.x writers). The
   header does **not** record the writing Pi version, so a given file
-  cannot be pinned to a writer version (named gap, below). Three of
-  the live files are byte-identical to the duo fixtures (`cmp`), so the
-  prior-art fork/resume pair is also live data.
+  cannot be pinned to a writer version (B1). Three of the live files
+  are byte-identical to the duo prior-art fixtures (`cmp`), so that
+  fork/resume pair is also live data.
 - No Pi session was launched, no file under `~/.pi` was written.
 
 ## Storage roots and overrides
@@ -52,8 +61,6 @@ cwd in the header (`session-manager.js:1219,1286`, `sessionCwdMatches`).
 `*.jsonl` one level below `sessions/` and also follows symlinked
 directories (`:1307-1314`).
 
-
-
 **Directory name.** `--` + cwd with the leading separator removed and
 every `/`, `\`, `:` replaced by `-` + `--`
 (`session-manager.js:242-247`, `getDefaultSessionDirPath`). The cwd is
@@ -71,7 +78,8 @@ uuidv7 (`:12-14`), but `--session-id <id>` / `newSession({id})` accept
 any `^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$` string
 (`assertValidSessionId`, `:15-20`). Split the filename at the **first**
 `_` (the timestamp never contains one; a custom id may). Session ids
-are not guaranteed uuid-shaped (M11), and they are not guaranteed
+are not guaranteed uuid-shaped
+([ADR-0006](../decisions/0006-session-identity.md)), and they are not guaranteed
 unique across files (see import and fork below).
 
 **What else lives in the sessions tree.** Live: only the per-cwd
@@ -85,7 +93,7 @@ and must never be read by capture (`auth.json` holds credentials).
 
 **Tooling hazard.** Every directory name starts with `--`, so
 `ls <dir>`, `cat <dir>/*`, `jq ... <dir>/*` parse it as options. Use a
-`./` prefix or `--`. (Hit during this step; Go code is unaffected.)
+`./` prefix or `--`. Go code is unaffected.
 
 ## Header (line 1) field map
 
@@ -123,7 +131,7 @@ null) and `timestamp` (ISO string).
 | `custom_message` | `customType`, `content`, `display`, `details?` | 0 | extension message, in LLM context; source only |
 | `label` | `targetId`, `label` | 0 | bookmark on another entry; source only |
 
-Types named in the historical note that the 0.84.4 coding agent does
+Types named in older notes that the 0.84.4 coding agent does
 **not** write: `leaf` and `active_tools_change`. They exist only in the
 bundled `pi-agent-core` v4 harness types
 (`pi/node_modules/@earendil-works/pi-agent-core/dist/harness/session/types.d.ts`),
@@ -154,8 +162,8 @@ the header time (live fork: -44 s).
 
 ## What counts turns, messages, and tool calls
 
-Candidate mapping (the contract choice is step-02; this is what the
-evidence supports):
+The evidence supports this mapping. The contract's choice is in
+"Facts" in the [pi source contract](../specs/pi-source.md).
 
 - User turns: `type=="message" && message.role=="user"`. No other
   user-authored kind exists (`custom_message` is extension-injected;
@@ -171,7 +179,7 @@ evidence supports):
   without a call, 1 call without a result (a file ending on an
   interrupted `toolUse` assistant message).
 - No explicit turn-end marker. A turn ends at an assistant message with
-  `stopReason != "toolUse"` (note 06).
+  `stopReason != "toolUse"`.
 - Pi's own `messageCount` counts **all** `type=="message"` entries of
   any role (`buildSessionInfo`, `:442-515`), and Pi's own "last
   activity" is the max of user/assistant `message.timestamp` falling
@@ -223,7 +231,7 @@ previous line's id) the two agree.
   (`:1189-1213`, `:1217-1227`). No new header, no new
   `model_change` / `thinking_level_change`, the `parentId` chain
   continues from the last line, header `timestamp` stays the creation
-  time (`06-pi.md` resume section; confirmed in the fixture).
+  time (confirmed in the fixture).
 - Live resume evidence (supported):
   `basic-with-resume_2026-08-08T18-52-22-125Z_...` (8 entries, 2 user
   messages; the second prompt was a `pi -c -p` run per the fixture
@@ -257,7 +265,7 @@ Writes by the 0.84.4 `SessionManager` to a session file:
 | Deleting a session | deletes the file (`trash` CLI if present; `docs/session-format.md`) | file disappears |
 
 So for v3 files the model is **append-only with whole-line writes**
-(note 06: open/append/close per entry, one `write` per entry; entries
+(open, append and close per entry, one `write` per entry; entries
 appear only when complete, never streamed). Truncation or rewrite of an
 existing v3 file was not observed and is not in the 0.84.4 code paths
 except the two exceptions above (pre-v3 migration; empty file).
@@ -284,7 +292,7 @@ evidence only.
   shipped CLI bundle defines the class but contains no
   `new JsonlSessionRepo` and `SessionManager` still writes v3
   (`grep` of `pi/dist/bundle`). A v4 file reaching the same directory
-  is a named risk, not an observed fact (see blockers).
+  is a named risk, not an observed fact (B8).
 - 0.84.3/0.84.4: resume of a file lacking a trailing newline no longer
   corrupts the next appended entry (#8345). Older 0.83.x writers could
   therefore leave a glued-line defect (two JSON values on one line =
@@ -292,42 +300,43 @@ evidence only.
 - Optional additions seen in live 0.84-era data and absent from the
   0.83.0 note: `diagnostics` on one assistant message, `usage` on the
   `compaction` entry (CHANGELOG 0.81.0 added usage accounting for
-  compaction and branch summaries), `details` on `toolResult` (note 06
-  listed the toolResult key set without it, but the type allows it).
+  compaction and branch summaries), `details` on `toolResult` (older
+  notes listed the toolResult key set without it, but the type allows
+  it).
   All optional; none changes the mapping.
 - `usage` objects: `reasoning` field present in 1256/1261 assistants;
   5 assistants lack it (older writer). Treat as optional.
 - Header, filename, `toolResult` role, `id`/`parentId`, fork-copy and
   resume-append behavior all match the 0.83.0 facts.
 
-## Supported evidence
+## Supported evidence (E1–E10)
 
-- S1. Default root, directory encoding, file naming, and the
+- E1. Default root, directory encoding, file naming, and the
   flag / env / settings overrides for 0.84.4, from source with line
   cites; matches the live tree (31/31 directory and filename checks).
-- S2. Header is `{type, version=3, id, timestamp, cwd[, parentSession]}`;
+- E2. Header is `{type, version=3, id, timestamp, cwd[, parentSession]}`;
   header id = filename id; `parentSession` absent unless a fork.
-- S3. Nine entry types in the writer; five seen live (`message`,
+- E3. Nine entry types in the writer; five seen live (`message`,
   `model_change`, `thinking_level_change`, `compaction`, `session_info`).
   Roles `user`, `assistant`, `toolResult` seen live.
-- S4. Tool call to result pairing by `toolCall.id` = `toolResult.toolCallId`
+- E4. Tool call to result pairing by `toolCall.id` = `toolResult.toolCallId`
   (1609 calls, 1608 results, 0 orphan results).
-- S5. Resume appends to the same file with no new header (fixture + live
+- E5. Resume appends to the same file with no new header (fixture + live
   file + source).
-- S6. CLI fork: new file, new header id, `parentSession`, all parent
+- E6. CLI fork: new file, new header id, `parentSession`, all parent
   entry lines copied byte-identical with the same entry ids (fixture
   pair, also live).
-- S7. Leaf = last parsed non-header entry; current branch = `parentId`
+- E7. Leaf = last parsed non-header entry; current branch = `parentId`
   walk from it (source `_buildIndex`; consistent with all live files).
-- S8. v3 files are append-only with one whole-line `appendFileSync` per
+- E8. v3 files are append-only with one whole-line `appendFileSync` per
   entry; compaction appends and truncates nothing (live: 190 pre-
   compaction entries retained).
-- S9. Pi tolerates and skips unparseable lines and repairs a missing
+- E9. Pi tolerates and skips unparseable lines and repairs a missing
   trailing newline by appending `\n` on open (source).
-- S10. Timestamps: entry ISO `timestamp` on every entry; `message.timestamp`
+- E10. Timestamps: entry ISO `timestamp` on every entry; `message.timestamp`
   in unix ms on every message; header time is file-creation time.
 
-## Unsupported / missing evidence (named blockers, not defaults)
+## Evidence gaps (B1–B10)
 
 - B1. **Writer version is not recorded.** No header or entry names the Pi
   version; per-file qualification of "0.83 vs 0.84 writer" is impossible.
@@ -335,9 +344,10 @@ evidence only.
 - B2. **No pre-v3 sample.** No live or prior-art v1/v2 file exists, so the
   in-place rewrite migration (the one real rewrite of an existing file)
   is source-evidence only. Whether a v1/v2 file is ever opened again by
-  0.84.4 on this machine is unknown. The contract must define what
-  happens if a captured file shrinks or its prefix changes
-  (`Supersede`-style or incomplete), but nothing here proves it occurs.
+  0.84.4 on this machine is unknown. The contract defines what happens
+  when a captured file shrinks or its prefix changes ("Freshness and
+  fingerprint" in the [pi source contract](../specs/pi-source.md)); nothing proves it
+  occurs.
 - B3. **No live in-file branch (`/tree`).** All 31 live files are linear.
   `parentId` != previous-line-id, a second root, `branch_summary`,
   `label`, `custom`, `custom_message`, and `bashExecution` have never been
@@ -367,4 +377,5 @@ evidence only.
 - B10. **cwd resolution for correlation.** Header `cwd` is lexically
   resolved (no symlink resolution) and the directory slug is lossy; a
   cwd that Pi saw through a symlink may not match a repo's realpath.
-  Correlation policy is a step-02 decision, not a qualified fact.
+  The correlation policy is a contract decision ("Correlation and
+  timestamps" in the [pi source contract](../specs/pi-source.md)), not a qualified fact.

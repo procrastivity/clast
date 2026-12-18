@@ -1,5 +1,9 @@
 # The curl installer
 
+`scripts/install.sh` is published with each release as `clast-install.sh`
+(see [the release process](../implementation/release.md)). It installs the
+release binary for this platform:
+
 ```sh
 curl -fsSL https://github.com/procrastivity/clast/releases/latest/download/clast-install.sh | sh
 ```
@@ -36,3 +40,7 @@ checksum then protects the binary download that the script does. When
 that trust is not enough, download `clast-install.sh`, read it, and run
 it from the file. Or download a binary and `SHA256SUMS` yourself and run
 `sha256sum -c --ignore-missing SHA256SUMS`.
+
+`scripts/release_install_test.go` covers the installer (see the release
+process). The reader-facing install steps are in
+[Install clast](../../docs/getting-started/install.md).

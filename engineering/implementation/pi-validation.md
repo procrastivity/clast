@@ -1,5 +1,9 @@
 # Pi source fixtures and validation
 
+This page holds the fixture layout of the pi source and the commands
+that validate it. The contract that the fixtures test is the
+[pi source contract](../specs/pi-source.md).
+
 ## Fixtures
 
 `internal/source/pi/testdata/` (README.md is the manifest; the table
@@ -11,9 +15,9 @@ directories), `flat`, `rejected`, `diagnosed`, `duplicate`, `walkshape`.
 All text is placeholder, none was copied from a live or prior-art file;
 every fixture is labelled `constructed`,
 `constructed-from-live-shape`, or `constructed-from-prior-art-shape`,
-and none is Pi evidence. The generator and checker were throwaway
-scratch scripts; the committed files are the artifact. Hand edits must
-keep the README table in step with the bytes (Lines in particular).
+and none is Pi evidence. No generator is committed: the committed files
+are the artifact. A hand edit must keep the README table in step with
+the bytes (`Lines` in particular).
 
 Fixture-to-contract map:
 
@@ -38,18 +42,16 @@ Fixture-to-contract map:
 | duplicate header id | `dup-original`, `dup-import-copy` (test sets mtimes) |
 | flat vs per-cwd walk, depth limit, suffix filter | `flat-a/b`, `percwd`, `walkshape` |
 
-Ignore check: `git status --porcelain --untracked-files=all
-internal/source/pi` lists all 37 files (36 fixtures + README) as `??`,
-`git check-ignore -v --no-index` over every one prints nothing (exit 1),
-and `git add -n internal/source/pi` lists 37. Directory names beginning
-with `--` add normally. Keep file names off the user's global patterns
-(`*.com`, `*.sql`, `*.log`, archives, `.DS_Store`): a future fixture
-named like a domain or a log would vanish silently, so re-run the
-check after adding any.
+Ignore check: keep fixture file names off common global ignore
+patterns (`*.com`, `*.sql`, `*.log`, archives, `.DS_Store`). A fixture
+named like a domain or a log would vanish from git silently. After you
+add a fixture, run `git check-ignore -v --no-index` over the fixture
+files (see the recipes below): it must print nothing. Directory names
+that begin with `--` add normally.
 
 ## Validation recipes
 
-Run from the repo root; step-04 and later steps use these verbatim.
+Run these from the repo root.
 
 ```
 go test ./internal/source/pi/...           # targeted, fast loop
@@ -62,23 +64,20 @@ git check-ignore -v --no-index $(git ls-files --others --cached internal/source/
 ```
 
 Registry conformance: `go test ./internal/source/registry/...` must
-pass with the new row (it pins `Presence` on every row).
+pass (it pins `Presence` on every row).
 
-**Read-only dogfood recipe (after capture lands; step-04 only needs the
-discovery/correlation part).** Never point at a real journal and never
-launch Pi:
+**Read-only dogfood recipe.** Never point it at a real journal, and
+never launch Pi:
 
 ```
 J=$(mktemp -d)
 go build -o "$J/clast" ./cmd/clast
-# discovery + correlation only (step-04): enumerate against the real store
-#   via a throwaway test or the plumbing sessions verb once capture exists
 CLAST_JOURNAL_DIR="$J/journal" XDG_CONFIG_HOME="$J/cfg" "$J/clast" plumbing capture --harness pi
 CLAST_JOURNAL_DIR="$J/journal" XDG_CONFIG_HOME="$J/cfg" "$J/clast" plumbing capture --harness pi   # 2nd run: expect 0 captured (fingerprint selectivity)
 CLAST_JOURNAL_DIR="$J/journal" XDG_CONFIG_HOME="$J/cfg" "$J/clast" plumbing sessions
 # explicit-absent: expect capture.source-unavailable, exit 1. Scope with a
 # temp HOME: PI_CODING_AGENT_DIR alone does NOT hide the real store (the
-# default ~/.pi/agent/sessions stays a candidate root; see step-12).
+# default ~/.pi/agent/sessions stays a candidate root).
 HOME=$(mktemp -d) PI_CODING_AGENT_DIR= PI_CODING_AGENT_SESSION_DIR= CLAST_JOURNAL_DIR="$J/journal" XDG_CONFIG_HOME="$J/cfg" "$J/clast" plumbing capture --harness pi
 # bare sweep with the store absent: quiet for pi, exit 0
 HOME=$(mktemp -d) CLAUDE_CONFIG_DIR="$J/none" CLAST_JOURNAL_DIR="$J/journal" XDG_CONFIG_HOME="$J/cfg" "$J/clast" plumbing capture
@@ -88,6 +87,6 @@ Checks: the store under `~/.pi` is byte-unchanged afterwards (compare a
 `find ~/.pi/agent/sessions -type f -exec sha256sum {} +` taken before and
 after); the journal copy of a retained file equals its source byte for
 byte; no stderr diagnostics beyond the ones the fixtures predict for the
-live shape (the 31 retained files predict none); a second sweep captures
+live shape (the store qualified on 2026-10-13 predicted none); a second sweep captures
 only files that grew. `capture` and `sessions` spellings follow the
 current CLI; confirm with `clast plumbing --help` before scripting.

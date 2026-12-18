@@ -1,52 +1,63 @@
 # How clast uses remotekey
 
-## Version: remotekey v0.0.1
+clast keys projects and finds git clones through the shared module
+`github.com/procrastivity/remotekey`
+([ADR-0007](../decisions/0007-port-and-diverge.md) records why clast takes
+a shared module here). This page records how clast uses it. The key
+format and the registry rules are in
+[ADR-0008](../decisions/0008-identity-key-and-name.md) and
+[The project registry](../specs/registry.md).
 
-The design named v0.1.0 for the core package and v0.2.0 for `gitrepo`.
-Those tags were never made. v0.0.1 is the latest tag, and it holds the
-core package, `gitrepo` and `weburl`. Its go directive is 1.23, so clast
-(1.26) needs no change.
+## Version
 
-## Legacy keys are read through Rekey, and rewritten only by `adopt`
+clast pins remotekey v0.0.1 (`go.mod`). That tag holds the core package,
+`gitrepo` and `weburl`. Its go directive is 1.23, below clast's 1.26.
 
-A project written before this change can still store a key with a port
-(`gitlab.example.com:2222/g/p`). `Normalize` does not read that shape. In
-git's scp syntax, `host:2222/g/p` means the path `2222/g/p`, so a legacy
-key and an scp URL look the same. Only `remotekey.Rekey` reads a stored
-key as legacy.
+## Legacy keys are read only through Rekey
 
-## `CompareAdoption` takes over the keyless test only
+A project written before the port drop can still store a key with a port,
+such as `gitlab.example.com:2222/g/p`. `remotekey.Normalize` does not read
+that shape. In git's scp syntax, `host:2222/g/p` means the path
+`2222/g/p`, so a legacy key and an scp URL look the same. Only
+`remotekey.Rekey` reads a stored key as legacy, and clast reads every
+stored key through it (`registry.CurrentKey`).
 
-`remotekey.CompareAdoption` replaces doctor's "the stored key is empty"
-test, and gates `adopt`'s keyless write. `adopt` keeps its own "the
-project has a key" branch, because that branch goes to the Rekey rewrite
-and must not read remotes: a keyed clone with no identity remote must
-still succeed. clast still does not report a mismatch (the stored key
-differs from the identity remote now), and it never rebinds a key.
+## `CompareAdoption` decides the keyless case only
+
+`remotekey.CompareAdoption` decides whether a keyless project can adopt a
+remote. Doctor's adopt offer and `adopt`'s keyless write both use it.
+
+`adopt` keeps its own branch for a project that already has a key. That
+branch goes to the Rekey rewrite and must not read remotes, so a keyed
+clone with no identity remote still succeeds.
+
+clast does not report a mismatch, where the stored key differs from the
+identity remote now, and it never rebinds a key.
 
 ## Discovery uses `gitrepo`, without the hermetic environment
 
 - `registry.Locate` wraps `gitrepo.Locate`. `CommonDir` and `GitDir` wrap
-  `Locate`, so their callers do not change. `init` makes one `Locate`
-  call, not two.
-- clast is a CLI that runs in the user's shell. So it reads URLs in
-  `gitrepo.Resolved` mode (the user's insteadOf applies, as in `git
-  remote -v`), and it does not use `gitrepo.WithHermeticEnv`.
+  `Locate`, and `init` makes one `Locate` call.
+- clast is a CLI that runs in the user's shell. So it reads remote URLs in
+  `gitrepo.Resolved` mode, where the user's `insteadOf` applies as in
+  `git remote -v`. It does not use `gitrepo.WithHermeticEnv`.
 - `gitrepo` always strips inherited `GIT_*` variables. `registry.Branch`
-  still runs git itself, and it now strips them the same way. A `GIT_DIR`
-  that leaks in from a git hook no longer points clast at another repo.
+  still runs git itself, and it strips them the same way: it also forces
+  `LC_ALL=C` and sets `GIT_TERMINAL_PROMPT=0`. So a `GIT_DIR` that leaks in
+  from a git hook cannot point clast at another repo.
 
 ## A remote with no URL is skipped
 
 `gitrepo.Remotes` fails when one remote has no URL (only a pushurl, or a
 config remnant). That would make `init` fail on a clone whose `origin` is
-healthy. So `registry.Remotes` lists the names and calls
-`gitrepo.RemoteURL` for each, and it skips a remote with no URL.
+healthy. So `registry.Remotes` lists the remote names, calls
+`gitrepo.RemoteURL` for each, and skips a remote that reports
+`ErrorKindNoRemote`.
 
-## Not taken
+## Not used
 
 - Host aliases (`remotekey.WithHostAliases`). Resolved mode applies the
-  user's insteadOf, which covers a short host name. Add a config key when
-  a need shows.
+  user's `insteadOf`, which covers a short host name. Add a config key
+  when a need shows.
 - Patterns and `remotekey.Select`. clast routes nothing by pattern.
 - `remotekey/weburl`. clast reads no forge web URLs.

@@ -7,12 +7,30 @@ files:
     vars:
       engineering: ../engineering/
       explanation: No pages yet.
-      getting_started: No pages yet.
+      getting_started: |-
+        - [All pages](getting-started/)
+        - [Install clast](getting-started/install.md)
       guides: No pages yet.
       other: ""
       reference: No pages yet.
       stay: ""
-    rendered: sha256:37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
+    rendered: sha256:99c0c3a2b00a26967389e63441be5736204ecec3ef14d01301e0a5d22fb8b298
+  - path: docs/getting-started/README.md
+    asset: templates/readme-user-type.md
+    source: embedded
+    template: sha256:ae12f654b78bf6c2bb7d1c1ed82a15f506d364ec7e80a54c66e9efc7d0480942
+    vars:
+      index: '- [Install clast](install.md)'
+      title: Getting started
+    rendered: sha256:6f0c1867a7ba3ccae0b6b38325133162fa2b00f102c3c8e2b924aaf5a1e21ee9
+  - path: docs/getting-started/install.md
+    asset: templates/user-getting-started.md
+    source: embedded
+    template: sha256:c4c0f3844fb47b2cbe8a4ec32d846b21b93dcf3e59e154db3f7cb5255edf6f76
+    vars:
+      date: "2026-12-17"
+      title: Install clast
+    rendered: sha256:e3a2887377edd91e58e9fc79dc64721f79896f727f2cf6d84486765e566be4bc
   - path: engineering/README.md
     asset: templates/readme-engineering.md
     source: embedded
@@ -66,10 +84,10 @@ files:
         - [ADR-0013: A shape is one flow with two delivery forms](0013-shapes-one-flow-two-forms.md)
         - [ADR-0014: Every shape has a same-named plumbing document verb](0014-shape-document-verbs.md)
         - [ADR-0015: One OpenAI-compatible endpoint](0015-one-openai-compatible-endpoint.md)
-        - [The amp CLI is the whole transport](0016-amp-cli-transport.md)
-        - [A source failure is a disclosure, never a failed sweep](0017-degraded-sweep-exits-zero.md)
-        - [Sources read transcript events through an optional interface](0018-transcript-reader.md)
-    rendered: sha256:286a0d104fc9c52d6d08758716208ca59207a32860c880d54f89e1ae0bb7d92d
+        - [ADR-0016: The amp CLI is the whole transport](0016-amp-cli-transport.md)
+        - [ADR-0017: A source failure is a disclosure, never a failed sweep](0017-degraded-sweep-exits-zero.md)
+        - [ADR-0018: Sources read transcript events through an optional interface](0018-transcript-reader.md)
+    rendered: sha256:e46a2f5ed85913cce14c3a66ab44c59b14fc6debc8d75398b481e93aa1973287
   - path: engineering/implementation/README.md
     asset: templates/readme-implementation.md
     source: embedded

@@ -70,3 +70,13 @@ not because of clever merges. clast guarantees these facts:
   [ADR-0004](0004-defer-the-cache.md).
 
 ## Amendments
+
+### 2026-10-09 - A network source can be captured on every machine
+
+The amp source fetches threads from a server, so every machine can
+capture the same `(amp, thread-id)`. The one-writer premise does not hold
+verbatim for it. The decision stands: a conflict copy is acceptable, as
+above. The artifact is the verbatim export, byte-identical for one
+revision on any machine, so concurrent captures cannot diverge on
+content; `session.json` differences are provenance and machine-local
+correlation. See the limits in [The amp source](../specs/amp-source.md).

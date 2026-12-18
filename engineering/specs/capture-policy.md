@@ -1,98 +1,85 @@
 # The capture selection policy
 
-## The sweep's walk set is a filtered copy, never the registry
+**Status**: implemented
 
-A bare `clast plumbing capture` walks every implemented source that is not
-excluded and is either local or opted in:
+## Overview
+
+This page holds the implementation rules of capture's source selection.
+The contract itself is on other pages:
+
+- the selection predicate, `--harness` authorization and the reader
+  independence rule: [Session sources](../architecture/sources.md) and
+  [Capture](capture.md)
+- the outcome table (sweep versus explicit request): [Capture](capture.md)
+  and [ADR-0017](../decisions/0017-degraded-sweep-exits-zero.md)
+- the `capture` config keys and the shallow merge:
+  [clast configuration](../reference/configuration.md)
+
+## The walk set
+
+A bare `clast plumbing capture` walks:
 
     implemented(name) && !excluded(name) && (local(name) || opted-in(name))
 
-- Implemented means a row in `internal/source/registry.All`. The registry
-  stays the sole authority for what a source is.
-- Excluded means `name` is listed in `capture.exclude`.
-- Local versus network rides the source's existing `Model()` axis:
-  `source.Network` is the only model a sweep gates on. There is no separate
-  transport flag. `Model()` is a required `Source` member, so no source can
-  forget the declaration.
-- Opted in means `capture.<name>.auto: true`. It defaults off at read time
-  and is a no-op on local sources.
+- Implemented means a row in `internal/source/registry.All`.
+- Local versus network uses the existing `Model()` axis of the source.
+  `source.Network` is the only model that a sweep gates on. There is no
+  separate transport flag. `Model()` is a required member of
+  `source.Source`, so no source can forget the declaration.
+- Opted in means `capture.<name>.auto: true`. It defaults to off at read
+  time. On a local source it has no effect.
 
-`selectSweep` builds the walk set as a new slice over `registry.All`. The
-table is never mutated and no row carries a skip flag. That is the
-reader-independence rule: `sessions`, `show`, and `analyze` resolve through
-the same registry regardless of exclusion, and no path deletes local
-history.
+`selectSweep` (`internal/verbs/capture`) builds the walk set as a new
+slice over `registry.All`. It never mutates the table, and no row carries
+a skip flag. `sessions`, `show` and `analyze` resolve through the same
+table whatever the exclusion.
 
-## `--harness` is the authorization, per invocation
+Installation or login state is never authorization. Only
+`capture.<name>.auto` (for sweeps) and `--harness` (for one invocation)
+admit a source.
 
-`capture --harness <name>` captures one source regardless of exclusion or
-the opt-in gate. Nothing is persisted; installation or login state is never
-authorization. An unknown name still refuses with
-`validation.unknown-harness`, and flag validation deliberately runs before
-`config.Load` — a bad name reports even under malformed config.
+## The `Presence` probe
 
-## `source.Presence` is the absent-versus-unavailable seam
-
-Discover's contract was already pinned: absent storage returns quiet
-`(nil, nil, nil)`. To tell "absent" from "present but empty" on the
-explicit path, the Matter added an optional interface beside `Source`, in
-the `TranscriptRenderer`/`TranscriptReader` mold:
+`source.Presence` is an optional interface beside `source.Source`, like
+`TranscriptRenderer` and `TranscriptReader`:
 
     type Presence interface {
         Present(ctx context.Context) error
     }
 
-Nil means storage present; a non-nil error names the probed root and
-reason verbatim. It is cheap and side-effect-free — no enumeration, no
-prompt, no fetch. Capture's explicit path is its only caller; sweeps never
-probe. A source without it degrades to the pre-contract quiet-exit-0. Every
-registered source implements it anyway — `All` is a static table, so a
-missing probe is a test-visible gap (`TestAllRowsImplementPresence`), not
-a runtime leak.
+- `Present` is cheap and has no side effects: it does no enumeration, no
+  prompt and no fetch.
+- A source without it falls back to a quiet exit 0 on the explicit path.
+- Every registered source implements it. `All` is a static table, so a
+  missing probe is a test failure (`TestAllRowsImplementPresence`), not a
+  runtime gap.
+- claude's probe reads the same `<configDir>/projects` root that
+  `Discover` enumerates, so the two verdicts cannot disagree. A
+  `projects/` folder that exists but cannot be enumerated is a `Discover`
+  error. An absent one stays quiet.
 
-Claude's probe reads the same `<configDir>/projects` root `Discover`
-enumerates, so the two verdicts cannot disagree.
+## Cancellation
 
-## A source failure is a disclosure, never a failed sweep
+Cancellation is fatal everywhere in capture:
 
-The outcome table, as implemented:
+- `Run` checks the context before each source and each session, and it
+  checks every returned error with `errors.Is(err, context.Canceled)` or
+  `context.DeadlineExceeded`. A cancellation is never a source failure or
+  an item diagnostic.
+- The store writes, the journal walk and cancellation abort the run as
+  `internal.capture` (exit 4).
+- On the explicit path, `checkPresence` checks `ctx.Err()` before the
+  probe, and it checks the probe's own error with `isCancellation`. Both
+  give `internal.capture`, the same verdict as cancellation inside the
+  sweep. A network source's credential check can return context teardown,
+  so this order matters. `TestCheckPresence` pins it.
 
-- Sweep over a failed source: one `capture: <name>: <err>` line on stderr,
-  other sources still run, captured rows still emit, exit 0. `--json`
-  gains an additive `"unavailable"` list, present only when non-empty.
-- Explicit `--harness` on unavailable storage or a failed source:
-  `capture.source-unavailable`, exit 1, naming the source and the probed
-  root.
-- Store writes, the journal walk, and cancellation abort the run as
-  `internal.capture`, exit 4. Cancellation is checked on the context
-  before each source and session, and on every returned error with
-  `errors.Is(err, context.Canceled/DeadlineExceeded)` — it is never
-  swallowed into a per-source failure or a per-item diagnostic.
-- Per-item failures stay diagnostics on both request types and never
-  affect the exit.
+## Config keys
 
-Claude's unreadable-root case moved to match: a `projects/` directory that
-exists but cannot be enumerated is a real `Discover` error now, where it
-used to be a downgraded `Diagnostic`. Absent `projects/` stays quiet.
-
-## Cancellation is fatal on the probe path too
-
-Step-05 review found one gap in the failure-isolation landing:
-`checkPresence` wrapped every `Present` error as
-`capture.source-unavailable`. A `Present` that returns context teardown —
-the shape a network source's credential check takes, unlike claude's local
-readdir — would have exited 1 "unavailable" instead of aborting. The probe
-now checks `ctx.Err()` first and `isCancellation` on the probe's error;
-both classify `internal.capture`, the same verdict `Run` gives inside the
-sweep. `TestCheckPresence` pins it.
-
-## Capture's config keys follow the read-time-default pattern
-
-`config.Load` merges the user override over the shipped default at the top
-level only, so a user `capture:` section replaces the shipped one
-wholesale. Every capture key therefore reads its own default when absent:
-`auto_dismiss_noop` stays true, `exclude` stays empty, `<name>.auto` stays
-off, even when the user wrote only one of them. A mistyped known value
-errors as `validation.config` naming the key; an unimplemented source name
-in `exclude` or as a `capture.<name>` section errors naming the value and
-the implemented set; unknown scalar keys stay silently ignored (P6).
+Each `capture` key applies its own default when it is absent:
+`auto_dismiss_noop` stays true, `exclude` stays empty and `<name>.auto`
+stays off, even when the user wrote only one of them. A mistyped known
+value is `validation.config` naming the key. An unimplemented source name
+in `exclude`, or as a `capture.<name>` section, is an error that names the
+value and the implemented set. Unknown scalar keys stay silently ignored
+(P6).

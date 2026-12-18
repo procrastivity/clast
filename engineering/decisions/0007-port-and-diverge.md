@@ -73,4 +73,4 @@ the copies drifted apart. clast now imports the shared module
 (`remotekey/gitrepo`). The module replaced clast's own copies
 (`registry.NormalizeRemote` and its git discovery). The rule "no shared
 module" no longer holds for this code. Session readers still port and
-diverge. See `docs/remotekey-adoption/decisions.md`.
+diverge. See [remotekey usage](../implementation/remotekey-usage.md).

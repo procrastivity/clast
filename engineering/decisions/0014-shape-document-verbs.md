@@ -86,4 +86,4 @@ Both verbs now take their default day from the config key
 `retro.default_day` (`today`, `yesterday` or `-Nd`; shipped value
 `yesterday`). A positional `<day>` always wins. The detail is in
 [Query verbs](../specs/query-verbs.md#plumbing-retro) and
-[the window-overrides decisions](../../docs/window-overrides/decisions.md).
+[the configuration reference](../reference/configuration.md).
