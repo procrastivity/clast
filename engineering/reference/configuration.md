@@ -1,52 +1,207 @@
 # clast configuration
 
-- **V31 — `config.default.yaml` carries five knobs; env carries
-  one secret.**
+**Date**: 2026-12-17
 
-  ```yaml
-  journal_dir: ""            # empty = $XDG_DATA_HOME/clast/journal (M6)
-  day_cutoff: "04:00"        # M8
-  since: "-14d"              # the recent window: sessions default,
-                             #   wake working set (V7/V17)
-  capture:
-    auto_dismiss_noop: true  # M3
-  wake:
-    auto_min_chars: 60
-  llm:
-    base_url: ""             # OpenAI-compatible endpoint (V12)
-    model: ""
-  ```
+---
 
-  User `config.yaml` merges key-by-key over it (C5.2). Env surface:
-  `CLAST_LLM_API_KEY` only (D8); `CLAST_JOURNAL_DIR` exists solely
-  as a C2.6 test seam, commented as such. The old `projects_dir`
-  key is gone — projects live inside the journal (S6). The old
-  `wake.since` is renamed to the top-level `since` because V7 made
-  it the shared recent-window default, not a wake knob; the old
-  `wake.autodismiss_noop` is rehomed to `capture.auto_dismiss_noop`
-  (M3 moved the behavior; the key follows it).
-  *Amendment (2026-10-08, source-capture-policy BDS-261 — owner call
-  P3):* the `capture` section gains two knobs:
+## Configuration Files
 
-  ```yaml
-  capture:
-    auto_dismiss_noop: true  # M3
-    exclude: []              # implemented source names bare sweeps skip
-    amp:
-      auto: false            # opt-in: sweep the amp (network) source
-  ```
+| File | Purpose | Location |
+|---|---|---|
+| `config.default.yaml` | The shipped defaults | `<prefix>/share/clast/assets/config.default.yaml`, else the copy embedded in the binary |
+| `config.yaml` | The user override | `$XDG_CONFIG_HOME/clast/config.yaml` (`~/.config/clast/config.yaml` when `XDG_CONFIG_HOME` is unset) |
 
-  `capture.exclude` is a list of implemented source names; an
-  unimplemented entry is `validation.config` naming the value and the
-  implemented set. `capture.<name>.auto` is the per-source opt-in
-  that admits a network-transport source into automatic sweeps —
-  default off, keyed by source name (only `amp` is network so far;
-  the shipped file needn't list per-source keys since the default is
-  enforced at read). Setting it for a local source is a harmless
-  no-op — local exclusion is `capture.exclude`'s job. Both keys
-  follow the per-key read-time-default pattern the top-level merge
-  requires, so a user config carrying only `capture.exclude` must not
-  lose the `auto_dismiss_noop` default. Unknown config keys stay
-  silently ignored (P6); malformed values inside known keys are
-  `validation.config` (exit 1) — unknown names count as malformed
-  values here, per V30.
+The two files have different names, so they are never mistaken for the
+same file (C5.2). clast reads both and merges them: it does not shadow one
+with the other.
+
+**Precedence** (highest to lowest):
+
+1. Command-line flags, where a verb has one (for example `--since`)
+2. The user `config.yaml`
+3. The shipped `config.default.yaml`
+
+The config holds tool config only. A fact that two clones of one project
+must agree on belongs in the journal, not here.
+
+### The merge is shallow
+
+The user file merges over the default one top-level key at a time. A user
+`capture:` section replaces the whole shipped `capture:` section. So each
+nested key also has a default that its reader applies at read time: a
+user config that sets only `capture.exclude` keeps
+`capture.auto_dismiss_noop: true`, and a user `retro:` section without
+`default_day` still gives `yesterday`.
+
+---
+
+## Configuration Schema
+
+### Top-Level Structure
+
+This is the shipped `config.default.yaml`:
+
+```yaml
+journal_dir: ""            # empty = $XDG_DATA_HOME/clast/journal (M6)
+day_cutoff: "04:00"        # M8
+since: "-14d"              # the recent window: default for sessions,
+                           #   wake, brief and doctor (V7/V17/V31);
+                           #   --since <-Nd|-Nw|all> overrides it per run
+capture:
+  auto_dismiss_noop: true  # M3
+  exclude: []              # implemented source names a bare sweep skips
+                           #   (--harness <name> runs one regardless);
+                           #   capture.<name>.auto: true opts a network
+                           #   source into sweeps (default off)
+  # amp:                   # example: uncomment to join the amp
+  #   auto: true           #   (network) source to every bare sweep
+wake:
+  auto_min_chars: 60
+retro:
+  default_day: yesterday   # bare `retro` ends its window here:
+                           #   today, yesterday, or -Nd
+llm:
+  base_url: ""             # OpenAI-compatible endpoint (V12)
+  model: ""
+  stream: true             # set false for endpoints that break on SSE
+  # retries: 2             # extra attempts after a transient failure (timeout, reset, 429, 5xx)
+  # first_byte_timeout: 30s  # wait this long for the response headers, then retry
+```
+
+---
+
+## Top-level keys
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `journal_dir` | string | `""` | The journal root. Empty means `$XDG_DATA_HOME/clast/journal` (`~/.local/share/clast/journal`). It can be absolute or start with `~/`. See [ADR-0003](../decisions/0003-journal-default-location.md). |
+| `day_cutoff` | string `HH:MM` | `"04:00"` | The time at which one work day ends and the next starts. Every day-bucket query applies it at read time ([journal store](../architecture/journal-store.md)). |
+| `since` | string | `"-14d"` | The recent window: `-Nd`, `-Nw` or `all`. It is the default of `--since` on `plumbing sessions`, `plumbing wake`, `plumbing brief`, `wake`, `brief` and `doctor`. |
+
+`since` is a top-level key, not a wake key, because the
+[push-down rule](../decisions/0013-shapes-one-flow-two-forms.md) makes it
+the shared recent-window default for every verb that uses a recent window.
+
+---
+
+## `capture`
+
+How [capture](../specs/capture.md) behaves.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `auto_dismiss_noop` | bool | `true` | Capture dismisses a session that is not substantive, with reason `auto:no-op` ([curation](../specs/curation.md)). |
+| `exclude` | list of source names | `[]` | Implemented sources that a bare sweep skips. |
+| `<name>.auto` | bool | `false` | Opt-in that lets a network-transport source join bare sweeps. Only `amp` is a network source. |
+
+- `capture --harness <name>` runs a source even when `capture.exclude`
+  names it. The flag authorizes that one invocation.
+- An unimplemented name in `capture.exclude` or `capture.<name>.auto` is
+  `validation.config`, naming the value and the implemented set.
+- `capture.<name>.auto` on a local source does nothing. To skip a local
+  source, use `capture.exclude`.
+- The shipped file does not list per-source keys, because the reader
+  applies the `false` default.
+
+**Example**:
+
+```yaml
+capture:
+  auto_dismiss_noop: true
+  exclude: []
+  amp:
+    auto: true
+```
+
+---
+
+## `wake`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `auto_min_chars` | int | `60` | In `wake --auto`, a draft with fewer characters is skipped: not written and not dismissed. `plumbing wake --json` carries the merged value as `auto_min_chars`. |
+
+---
+
+## `retro`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `default_day` | string | `yesterday` | The `<day>` that `retro` and `plumbing retro` use when no positional is given: `today`, `yesterday` or `-Nd`. |
+
+- A `YYYY-MM-DD` date is refused, because a fixed date in a config file
+  is stale the day after it is written. `-Nw` is refused, because
+  `<day>` has no week form.
+- yaml.v3 reads an unquoted date as a time, not a string. The reader
+  refuses it and names the date that was written.
+- A positional `<day>` always wins. The key is read only when no
+  positional is given, so a bad value does not fail a run that names a
+  day.
+- `retro` reports a bad value as `validation.config` (exit 1).
+  `plumbing retro` returns it as a plain error (exit 2).
+- `--since` and `--days` widen the window back from `<day>`. To see the
+  last two weeks up to and including today, set `default_day: today` and
+  run `clast retro --days 14 --rollup`.
+- `clast analyze` does not read this key. Its default window is today
+  with `--since -6d`.
+
+---
+
+## `llm`
+
+The OpenAI-compatible endpoint that the `llm` verbs call
+([ADR-0015](../decisions/0015-one-openai-compatible-endpoint.md)).
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `base_url` | string | `""` | The endpoint base URL. Required by a run that calls the LLM. |
+| `model` | string | `""` | The model name. Required by a run that calls the LLM. |
+| `stream` | bool | `true` | Send `"stream": true` and read SSE. Set `false` for an endpoint that breaks on SSE. |
+| `retries` | int ≥ 0 | `2` | Extra attempts after a transient failure (timeout, reset, 429, 5xx). |
+| `first_byte_timeout` | duration string > 0 | `30s` | How long to wait for the response headers before a retry. |
+
+When `base_url` or `model` is empty, a verb that needs the LLM fails with
+`validation.llm-not-configured`. When `CLAST_LLM_API_KEY` is not set, it
+fails with `validation.llm-api-key-missing`. A run that needs no LLM call
+(for example a retro window with no entry-bearing session) needs no `llm`
+config.
+
+---
+
+## Environment
+
+| Variable | Description | Default |
+|---|---|---|
+| `CLAST_LLM_API_KEY` | The API key for the `llm` endpoint. The one secret; it is never a config key. | none |
+| `XDG_CONFIG_HOME` | Parent of the user override folder `clast/`. | `~/.config` |
+| `XDG_DATA_HOME` | Parent of the default journal `clast/journal`. | `~/.local/share` |
+| `XDG_CACHE_HOME` | Parent of the cache folder `clast/` (for example the retro summary cache). | `~/.cache` |
+| `CLAST_JOURNAL_DIR` | Test seam only (C2.6). When set, it overrides `journal_dir` and the XDG default. | unset |
+| `CLAST_CLAUDE_SKILLS_DIR` | Test seam only (C2.6). Overrides `~/.claude/skills`. | unset |
+| `CLAST_CLAUDE_SETTINGS_PATH` | Test seam only (C2.6). Overrides `~/.claude/settings.json`. | unset |
+
+Production code never depends on a test seam for anything other than
+redirecting a path in tests. Sources read their harness's own variables;
+[session sources](../architecture/sources.md) and the
+[harness storage map](harness-storage.md) name them.
+
+---
+
+## Validation Rules
+
+- Unknown config keys are ignored silently.
+- A malformed value inside a known key is `validation.config` (exit 1)
+  in the verbs that classify config errors, such as `capture`, `wake`,
+  `brief` and `retro`. An unknown source name counts as a malformed
+  value. Other verbs, such as `plumbing retro`, return a config error as
+  a plain error (exit 2).
+- Each reader checks the type of its key and names the key when the type
+  is wrong. It never falls back to the default silently.
+
+---
+
+## See Also
+
+- [clast CLI](cli.md)
+- [Capture](../specs/capture.md)
+- [ADR-0011: assets resolve live](../decisions/0011-assets-resolve-live.md)

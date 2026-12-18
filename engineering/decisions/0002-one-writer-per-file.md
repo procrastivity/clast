@@ -1,38 +1,72 @@
-# One writer per file
+# ADR-0002: One writer per file
 
-- **M5 — one writer per file, by construction.** The sync story is not
-  "files merge well"; it is "no two machines ever write the same
-  file":
-  - `session.json` and `transcript.jsonl` are written only by the
-    machine the session ran on (the live transcript exists only
-    there).
-  - `curation.json` and `entry.md` are written by whichever machine
-    curates — a different machine than the capturer, possibly, but a
-    session is curated in one sitting; concurrent curation of the same
-    session on two machines is user error, and the sync tool's
-    conflict copy is an acceptable outcome.
-  - Breadcrumb files carry the machine name in the filename, so
-    appends never collide; readers glob `YYYY-MM-DD.*.jsonl`.
-  - `projects/<slug>/project.json` is written at project creation and
-    rarely after (slug rename, remote adoption); each machine's clone
-    registrations live in its own `clones.<machine>.json` (S6). The
-    only remaining conflict window is two machines *creating* the same
-    project concurrently — rare, and a conflict copy is mergeable by
-    hand.
-  Sync remains the user's mechanism (syncthing, git, iCloud); clast
-  promises only this write discipline.
+**Status**: accepted
 
-The journal is sync-friendly because of M5's single-writer discipline,
-not because of merge cleverness. What clast guarantees:
+**Date**: 2026-09-11
 
-- Every write is atomic (temp file + rename) — a sync tool never sees
-  a torn document.
-- No file is appended by two machines.
-- All truth is plain files — a conflict copy is always inspectable and
-  hand-resolvable.
-- The cache never lives inside the journal, so syncing the journal
-  directory syncs exactly the truth.
+**Decision-Makers**: Beau Simensen (owner)
 
-What clast does not do: run the sync, detect conflict copies (doctor
-may warn on `*.sync-conflict*` patterns — a doctor finding, not a
-model obligation), or merge anything automatically.
+## Context
+
+Users sync the journal between machines with their own tools (syncthing,
+git, iCloud). Files that two machines write at the same time do not merge
+well, and clast does not run the sync.
+
+## Decision
+
+No two machines ever write the same file. clast promises this write
+discipline, by construction, and nothing more:
+
+- Only the machine that the session ran on writes `session.json` and
+  `transcript.jsonl`. The live transcript exists only on that machine.
+- The machine that curates writes `curation.json` and `entry.md`. That
+  machine can be different from the capturer, but a session is curated in
+  one sitting. Concurrent curation of one session on two machines is user
+  error, and the conflict copy of the sync tool is an acceptable result.
+- Breadcrumb files carry the machine name in the file name, so appends
+  never collide. Readers glob `YYYY-MM-DD.*.jsonl`.
+- clast writes `projects/<slug>/project.json` when it creates the project,
+  and rarely after (slug rename, remote adoption). Each machine keeps its
+  clone registrations in its own `clones.<machine>.json` (see the
+  [journal store](../architecture/journal-store.md)). The only remaining
+  conflict window is two machines that create the same project at the
+  same time. That is rare, and a person can merge the conflict copy by
+  hand.
+
+The journal is sync-friendly because of this single-writer discipline,
+not because of clever merges. clast guarantees these facts:
+
+- Every write is atomic (temp file and rename). A sync tool never sees a
+  torn document.
+- No two machines append to one file.
+- All truth is plain files. A person can always inspect and resolve a
+  conflict copy by hand.
+- The cache never lives inside the journal. A sync of the journal folder
+  syncs exactly the truth.
+
+## Consequences
+
+### Positive
+
+- Any file-level sync tool works. clast needs no merge logic.
+
+### Negative
+
+- Two machines that create the same project at the same time can leave a
+  conflict copy that a person must merge.
+
+### Neutral
+
+- clast does not run the sync, does not merge anything automatically and
+  does not detect conflict copies. `clast doctor` has no check for
+  `*.sync-conflict*` files today. Such a check would be a doctor finding,
+  not a rule of the model.
+
+---
+
+## Notes
+
+- Related to [ADR-0001](0001-the-tree-is-the-log.md) and
+  [ADR-0004](0004-defer-the-cache.md).
+
+## Amendments

@@ -1,6 +1,15 @@
 # Curation
 
-One explicit machine, single-sourced in the session directory (§3):
+## Overview
+
+Curation moves each captured session to a decision: curated, with an
+entry, or dismissed, with a reason. The state lives in one explicit
+machine, single-sourced in the session directory
+([The journal store](../architecture/journal-store.md)).
+
+## Behavior
+
+### State Machine
 
 ```
                     capture
@@ -12,25 +21,69 @@ One explicit machine, single-sourced in the session directory (§3):
 ```
 
 - `captured` — in the journal, awaiting a decision. The default state.
-- `curated` — an entry exists. Records the transcript fingerprint at
-  curation time; **stale** is derived by comparing it with the current
-  capture's fingerprint (M7). A stale session is still `curated` — wake
-  offers re-curation, it does not revoke the entry.
-- `dismissed` — deliberately excluded, with a reason. Reversible;
+- `curated` — an entry exists. It records the transcript fingerprint at
+  curation time. **Stale** is derived by comparing it with the current
+  capture's fingerprint (see below). A stale session is still `curated`:
+  wake offers re-curation, it does not revoke the entry.
+- `dismissed` — deliberately excluded, with a reason. Reversible:
   undismissing returns the session to `captured`.
 
-- **M3 — no-op auto-dismissal happens at capture time.** Capture
-  computes the deterministic `substantive` flag (Claude replied at
-  least once); when a session is not substantive and
-  `capture.auto_dismiss_noop` is on (default), capture writes the
-  dismissal itself, reason `auto:no-op`. Wake never re-derives this,
-  and its old "step 2a" disappears.
-  *Alternative:* keep auto-dismissal in wake. Rejected: the
-  classification is deterministic and known at capture; deferring it
-  spread state logic across two layers, which is the old model's
-  central defect.
+### No-op sessions are dismissed at capture
 
-## `curation.json` (curation-owned; absent = `captured`)
+Capture computes the deterministic `substantive` flag: the harness's
+assistant replied at least once. When a session is not substantive and
+`capture.auto_dismiss_noop` is on (the default), capture writes the
+dismissal itself, with the reason `auto:no-op`. Wake never re-derives
+this.
+
+- Capture auto-dismisses only a session with no curation state yet. A
+  user's dismissal or entry is never touched.
+- When a session with capture's own `auto:no-op` dismissal grows
+  substantive, a later capture retracts that dismissal: the session goes
+  back to `captured`. The reason is reserved to capture, so a user's
+  dismissal never matches.
+
+*Alternative:* keep auto-dismissal in wake. Rejected: the classification
+is deterministic and known at capture, and deferring it spreads state
+logic across two layers.
+
+### Staleness is a comparison, never a flag
+
+`stale` = `curated && transcript != transcript_at_curation`, compared on
+`lines` and `sha256`. Recapture updates `session.json`'s fingerprint.
+Nothing ever writes "stale: true" anywhere, so nothing can forget to
+clear it. A curated session with no recorded fingerprint is not stale.
+
+What the fingerprint covers is per `transcript.format`, not always the
+raw artifact bytes. A source whose native artifact mixes conversation
+content with volatile bookkeeping in one document may define a
+deterministic content projection instead. Then `transcript.sha256`
+hashes the projection's canonical bytes, and `transcript.lines` carries
+the projection's own unit count. So `stale` means "the conversation
+changed", and an archive flip or a rename cannot stale a curation.
+
+- The artifact itself is still stored verbatim. The projection is
+  derivation, never a replacement.
+- The source pins which fields the projection includes or drops, in its
+  format documentation.
+- A recorded fingerprint stays reproducible offline from the stored
+  artifact.
+
+The amp export is the one such format today. It churns `v`, `updatedAt`,
+`archived`, `pinned`, `title`, `lkas` and `readAt` without a single
+message changing. For `amp-export`:
+
+- The projection is one canonical JSON line per `messages[]` element, in
+  array order: `{content, id, role, state}`. `state` appears only when
+  the message has one.
+- `id` is `protocolMessageID`, else `mid:<messageId>`, else
+  `idx:<array index>`.
+- Content is re-encoded with sorted keys and compact separators.
+- The projection is hashed with sha256, and `lines` is the message count.
+
+## Data Schema
+
+### `curation.json` (curation-owned; absent = `captured`)
 
 ```json
 {
@@ -44,59 +97,55 @@ One explicit machine, single-sourced in the session directory (§3):
 ```
 
 For `dismissed`: `state: "dismissed"`, `reason` set (`"auto:no-op"` for
-M3, free text otherwise), no `transcript_at_curation`, no `entry.md`.
+a capture auto-dismissal, free text otherwise), no
+`transcript_at_curation`, no `entry.md`.
 
-- **M7 — staleness is a comparison, never a flag.** `stale` =
-  `curated && transcript != transcript_at_curation`. Recapture updates
-  `session.json`'s fingerprint; nothing ever writes "stale: true"
-  anywhere, so nothing can forget to clear it.
-  *[Amended 2026-10-09, amp-source BDS-262 (owner call): what the
-  fingerprint covers is per-`transcript.format`, not always the raw
-  artifact bytes. A source whose native artifact mixes conversation
-  content with volatile bookkeeping in one document — amp's export
-  churns `v`/`updatedAt`/`archived`/`pinned`/`title`/`lkas`/`readAt`
-  without a single message changing — may define a deterministic
-  content projection instead: `transcript.sha256` then hashes the
-  projection's canonical bytes and `transcript.lines` carries the
-  projection's own unit count (for amp: the message count), so
-  `stale` means "the conversation changed" and an archive flip or
-  rename cannot stale a curation. The artifact itself is still stored
-  verbatim — the projection is derivation, never a replacement — and
-  which fields it includes or drops is the source's to pin in its
-  format documentation. A recorded fingerprint remains reproducible
-  offline from the stored artifact. For `amp-export` the projection
-  is one canonical JSON line per `messages[]` element —
-  `{id, role, state, content}` in array order, `id` =
-  `protocolMessageID` else `mid:<messageId>`; content re-encoded with
-  sorted keys and compact separators — hashed with sha256.]*
-
-## `entry.md`
+### `entry.md`
 
 Markdown with minimal YAML frontmatter: `title`, `tags`, and nothing
 that duplicates `session.json` (the context lives one file over).
-Promoted items (decision / common issue / workflow) remain `##`
-sections inside the body, as today — separate stores stay deferred.
+Promoted items (decision, common issue, workflow) are `##` sections
+inside the body. There are no separate stores for them
+([Scope and non-goals](../product/scope.md)).
 
-- **V14 — `curate` is the entry writer, valid from every state.**
-  `curate <session>` reads a complete `entry.md` document —
-  frontmatter included — from stdin or `--file <path>`, writes it
-  atomically, and writes `curation.json` with the transcript
-  fingerprint (M7). From `captured` it curates; from `curated` it
-  re-curates (the stale flow); from `dismissed` it revives straight
-  to `curated`, replacing the dismissal — the M-§2 diagram draws
-  this edge, and requiring `undismiss` first would be ceremony.
-  clast validates only that frontmatter parses and `title` is
-  present; the body is the user's.
-  *Alternative:* refuse on dismissed, require `undismiss` first.
-  Rejected: the caller's intent is unambiguous, and the two-step
-  dance would land in every flow's error handling.
-- **V15 — `dismiss` and `undismiss` are state transitions.**
-  `dismiss <session>` takes `--reason <text>` (default `"manual"`;
-  `auto:no-op` is reserved to capture, M3) and refuses on a curated
-  session (`validation.curated` — the entry would be orphaned;
-  delete is not a v1 surface). `undismiss <session>` requires state
-  `dismissed` (`validation.not-dismissed` otherwise).
-- **V16 — no `entries` verb.** Listing is
-  `sessions --state curated`, reading is `show`, writing is
-  `curate`. (Old Q7's promotion stores stay deferred, MODEL §9;
-  nothing reserves the name.)
+## The verbs
+
+### `curate` writes the entry, from every state
+
+`curate <session>` reads a complete `entry.md` document — frontmatter
+included — from stdin or `--file <path>`. It writes the entry
+atomically, and it writes `curation.json` with the transcript
+fingerprint.
+
+- From `captured` it curates.
+- From `curated` it re-curates (the stale flow).
+- From `dismissed` it revives straight to `curated`, replacing the
+  dismissal. The state machine draws this edge, and requiring
+  `undismiss` first would be ceremony.
+
+clast validates only that the frontmatter parses
+(`validation.entry-frontmatter`) and that `title` is present
+(`validation.entry-title`). The body is the user's.
+
+*Alternative:* refuse on dismissed, require `undismiss` first.
+Rejected: the caller's intent is unambiguous, and the two-step dance
+would land in every flow's error handling.
+
+### `dismiss` and `undismiss` are state transitions
+
+- `dismiss <session>` takes `--reason <text>` (default `"manual"`).
+  - It refuses a curated session (`validation.curated`): the entry would
+    be orphaned, and clast has no delete verb.
+  - It refuses the reason `auto:no-op`, which is reserved to capture
+    (`validation.reserved-reason`).
+  - Dismissing an already-dismissed session succeeds and replaces its
+    reason.
+- `undismiss <session>` requires state `dismissed`
+  (`validation.not-dismissed` otherwise).
+
+`<session>` is the session locator ([Locators](locators.md)).
+
+### No `entries` verb
+
+Listing is `sessions --state curated`, reading is `show`, writing is
+`curate` ([Query verbs](query-verbs.md)). Nothing reserves the name.

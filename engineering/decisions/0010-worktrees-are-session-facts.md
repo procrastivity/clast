@@ -1,17 +1,62 @@
-# Worktrees are session facts, not registry rows
+# ADR-0010: Worktrees are session facts, not registry rows
 
-| # | Decision |
-|---|---|
-| S7 | Two registry tiers (Project, Clone); worktree is a per-session fact (`worktree` + `branch` in session.json). |
+**Status**: accepted
 
-- **M17 — worktrees are session facts, not registry rows (S7).**
-  Capture resolves the clone by common-dir (worktree-invariant), then
-  records `worktree` in `session.json`: `""` for the main worktree,
-  git's worktree name (the `git worktree add` path basename — not the
-  branch) for a linked one. Sessions from different worktrees of one
-  clone are always distinguishable by `worktree` + `branch`, including
-  worktrees an agent spun up on its own. clast keeps no per-worktree
-  state, so it needs no worktree tier.
-  Tier-2, deferred with no migration cost (identity is never the
-  path): remote **adoption** for keyless projects, moved-clone
-  **relink** behind a doctor offer, and explicit relabel.
+**Date**: 2026-09-11
+
+**Decision-Makers**: Beau Simensen (owner)
+
+## Context
+
+Agents often work in linked git worktrees, and some agents create their
+own. clast must tell sessions from different worktrees apart. wip keeps
+a third registry tier for worktrees.
+
+## Decision
+
+The registry has two tiers: Project and Clone. A worktree is a fact of
+each session, not a registry row.
+
+Capture resolves the clone by its common-dir, which is the same in every
+worktree. Then it records `worktree` and `branch` in `session.json`.
+`worktree` is `""` for the main worktree. For a linked worktree it is
+git's worktree name: the basename of the `git worktree add` path, not the
+branch.
+
+## Consequences
+
+### Positive
+
+- `worktree` and `branch` always tell apart sessions from different
+  worktrees of one clone, including worktrees that an agent created.
+- clast keeps no state per worktree, so it needs no worktree tier.
+
+### Neutral
+
+- Identity is never the path, so the registry acts that came later
+  (remote adoption, relink of a moved clone, relabel) needed no
+  migration.
+
+---
+
+## Notes
+
+- Related to [ADR-0008](0008-identity-key-and-name.md) and the
+  [project registry](../specs/registry.md).
+
+## Amendments
+
+### 2026-09-14 - The registry acts shipped
+
+The decision deferred three registry acts. They shipped as top-level,
+human-only verbs:
+
+- `clast adopt` records a keyless project's identity remote. It also
+  rewrites a legacy remote key (see
+  [ADR-0008](0008-identity-key-and-name.md)).
+- `clast relink <clone>` re-points a moved clone at its new folder, with
+  the same id.
+- `clast label <new-label>` renames the current clone's label.
+
+`clast doctor` offers `clast adopt` and `clast relink` in its findings.
+See the [project registry](../specs/registry.md).

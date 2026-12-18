@@ -1,27 +1,151 @@
 # The wake, brief and retro shapes
 
-- **V9 — the wake shape.** Flow (normative in `flows/wake.md`;
-  summary here): get the working set (`plumbing wake`); per
-  session — `show --transcript --max-turn-chars 2000`, plus
-  yesterday's breadcrumbs for the project; draft an entry with the
-  wake-draft prompt pair (via `plumbing asset`); the user (or agent
-  judgment, in-harness) accepts / edits / dismisses / skips;
-  optionally promote decision / common-issue / workflow sections
-  into the entry body; accept writes through `curate`, dismissal
-  through `dismiss`. Stale sessions are offered as re-curation
-  (M7), never revocation. No-op classification never appears — M3
-  moved it into capture. **Auto mode** (verb: `--auto`; skill: the
-  flow's auto section): non-interactive; drafts below
-  `wake.auto_min_chars` are skipped, not written and not dismissed;
-  a summary closes the run.
-- **V10 — the brief shape.** Flow: `plumbing brief [<project>]`
-  (project defaults via cwd resolution, the whereami path); when
-  `empty`, report the empty-state guidance and stop; otherwise
-  synthesize the working brief with the brief prompt pair. Read
-  only — the shape writes nothing, in either form.
-- **V11 — the retro shape.** Flow: `plumbing retro [<day>]`; per
-  session with an entry body, produce a summary with the
-  retro-summary prompt pair; fold summaries into the document and
-  render. The verb form keeps a content-fingerprinted summary cache
-  under `$XDG_CACHE_HOME/clast/retro/` with `--refresh` (private
-  state per V7); the skill form summarizes without one.
+**Date**: 2026-09-11
+
+**Status**: implemented
+
+---
+
+## Overview
+
+A shape is one flow with two delivery forms: a top-level `llm` verb and a
+projected skill ([ADR-0013](../decisions/0013-shapes-one-flow-two-forms.md)).
+The normative flow of each shape is its flow asset, `assets/flows/<shape>.md`,
+served by `clast plumbing asset flows/<shape>.md`. This page summarizes each
+flow. When this page and a flow asset disagree, the flow asset is correct.
+
+Each flow starts from the document of its plumbing verb
+([ADR-0014](../decisions/0014-shape-document-verbs.md)). The fields of those
+documents are in [Query verbs](query-verbs.md#the-shape-document-verbs).
+
+**Related Documents**:
+
+- [ADR-0013: A shape is one flow with two delivery forms](../decisions/0013-shapes-one-flow-two-forms.md)
+- [ADR-0014: Every shape has a same-named plumbing document verb](../decisions/0014-shape-document-verbs.md)
+- [ADR-0015: One OpenAI-compatible endpoint](../decisions/0015-one-openai-compatible-endpoint.md)
+- [Curation](curation.md): the states that wake moves sessions between
+
+---
+
+## Behavior
+
+### The wake shape
+
+Wake curates the working set into journal entries.
+
+1. Get the working set with `clast plumbing wake --json`.
+2. For each session, in the order of the working set:
+   1. Read `clast plumbing show <session> --transcript --max-turn-chars 2000`
+      and yesterday's breadcrumbs for the project.
+   2. Draft an entry with the wake-draft prompt pair, through
+      `plumbing asset`.
+   3. The user, or the agent's judgment in a harness, accepts, edits,
+      dismisses or skips the draft. Optionally, decision, common-issue and
+      workflow sections are promoted into the entry body.
+   4. Accept writes through `plumbing curate`. Dismiss writes through
+      `plumbing dismiss`.
+3. A summary closes the run.
+
+A stale session is offered for re-curation, never revoked
+([Curation](curation.md)). No-op classification never appears in wake,
+because capture does it.
+
+`--since <-Nd|-Nw|all>` sets the working-set window for one run, in both
+auto and interactive runs. Without the flag, the `since` config key sets it.
+The breadcrumbs that a draft reads stay at `yesterday`.
+
+**Interactive mode (verb form).** Each draft shows with a number menu:
+accept, edit, dismiss, skip. Edit asks for a one-line feedback description,
+generates the draft again with the feedback in the request, and returns to
+the same menu.
+
+**Auto mode** (verb: `--auto`; skill: the auto section of the flow) is
+non-interactive:
+
+- A draft shorter than `wake.auto_min_chars` (default 60) is skipped: it is
+  not written and not dismissed, so it stays available for a later
+  interactive pass.
+- A draft at or above the threshold is accepted.
+- Nothing is dismissed or promoted.
+- A draft that fails to generate is skipped with a stderr diagnostic.
+
+An empty working set needs no LLM configuration: no endpoint call is made.
+
+### The brief shape
+
+Brief gives a working brief for one project. It is read-only: the shape
+writes nothing, in either form.
+
+1. Get the material with `clast plumbing brief [<project>] --json`. With no
+   `<project>`, the project comes from the cwd, through the same resolution
+   as `whereami`.
+2. When `empty` is true, report the empty-state guidance and stop, with no
+   LLM call.
+3. Otherwise, synthesize the working brief with the brief prompt pair.
+
+`--since <-Nd|-Nw|all>` limits only the recent curated entries. Today's
+breadcrumbs and today's sessions have no window. Without the flag, the
+`since` config key sets the window.
+
+### The retro shape
+
+Retro looks back over a day or a window.
+
+1. Get the document with `clast plumbing retro [<day>] --json`.
+2. For each session with an entry body, produce a summary with the
+   retro-summary prompt pair. A noise session (dismissed, not substantive,
+   or interrupted) is never summarized.
+3. Fold the summaries into the document and render it.
+
+The default `<day>` comes from the config key `retro.default_day`
+(`today`, `yesterday` or `-Nd`; shipped value `yesterday`). A positional
+`<day>` always wins, and the key is read only when no positional is given.
+`--since <-Nd|-Nw>` or `--days N` widens the day into a window that ends at
+`<day>`.
+
+**Verb form.** The verb form keeps a content-fingerprinted summary cache
+under `$XDG_CACHE_HOME/clast/retro/`, so an unchanged session is not
+summarized again. `--refresh` bypasses the cache. The cache is private state
+of the verb form ([ADR-0013](../decisions/0013-shapes-one-flow-two-forms.md)).
+`--rollup` renders the roll-up page instead: day digests per project, a
+review table, and, for a window of several days, "At a glance" and
+"Carry-over" sections. `--agent-sessions line|hide|full` sets how human
+output shows agent-run sessions.
+
+**Skill form.** The skill form summarizes every session fresh, with no
+cache.
+
+A window with no entry-bearing session needs no LLM configuration: no
+endpoint call is made.
+
+---
+
+## Error Handling
+
+| Error Condition | Error Code/Type | Recovery |
+|---|---|---|
+| `brief` in an unregistered cwd with no `<project>` | `refusal.unknown-clone` | Run `clast init`, or name the project |
+| `brief` outside a git repository with no `<project>` | `validation.not-a-git-repo` | Name the project |
+| `retro.default_day` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: `today`, `yesterday` or `-Nd` |
+| A bad `--since` value (`wake`, `brief`) | plain error (exit 2) | Fix the flag |
+| A bad `since` config value (`wake`, `brief`) | `validation.config` | Fix the key |
+| One retro LLM request still fails after its retries | `retro.llm-partial` (exit 1) | Rerun: failures are never cached, so a rerun asks only for the failed items |
+
+`retro.default_day` refuses a `YYYY-MM-DD` date, because a fixed date in a
+config file goes stale the day after it is written. It also refuses `-Nw`,
+because `<day>` has no week form.
+
+When one retro LLM request fails, the run goes on. The failed session shows
+its title and "(summary failed)". A failed day digest shows its cards. A
+failed window pass leaves out "At a glance" and "Carry-over". A last line
+counts the failures and says to rerun.
+
+---
+
+## Revision History
+
+| Version | Date | Changes |
+|---|---|---|
+| 1 | 2026-09-11 | The three shape flows |
+| 2 | 2026-12-03 | Retro skips and reports a failed LLM request (`retro.llm-partial`) |
+| 3 | 2026-12-17 | `--since` on `wake` and `brief`; `retro.default_day` |

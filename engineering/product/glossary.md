@@ -1,39 +1,49 @@
 # Glossary
 
-| Term | Meaning | Fate vs old model |
-|---|---|---|
-| **Session** | One agent conversation, identified by `(harness, native id)` (M11). | Kept, widened beyond Claude Code. |
-| **Harness** | The agent tool a session ran in: `claude`, `codex`, `pi`, `opencode`, `hermes`, `cursor`, `devin`, … v1 implements `claude` only (M12). | New. |
-| **Source** | The per-harness reader: how sessions are discovered, correlated to a project, and captured (M12). | New — generalizes the old Claude-only decode/classify libs. |
-| **Transcript** | The session's persisted record, in its harness's native format. | Kept, no longer Claude-shaped by definition. |
-| **Capture** | The act of copying a live transcript into the journal, and the copy itself. | Renames *snapshot* (M2). |
-| **Journal** | The whole durable store. | Kept — it is the product's soul. |
-| **Entry** | A curated markdown record of a session, written by the user (through wake). | Kept. |
-| **Breadcrumb** | A one-line in-flight note, project-scoped or global. | Kept. |
-| **Project** | A logical workspace: one repo, however many clones of it exist. Stable internal **id**; keyed by its **normalized remote** when one exists; named by its **slug** (M15). | Widened — lifted from wip's Repo tier. |
-| **Clone** | One concrete directory holding the project on one machine, keyed by its git common-dir, named by a **label** (dev/perf/review-style). Host-scoped (M15, S6). | New as an explicit entity — replaces path→slug registry lines. |
-| **Slug / Label** | Slug names the project; label names the clone. Both are mutable human names, never keys (M15). Label defaults follow the ladder in M16. | Kept as words, re-founded on wip's identity rules. |
-| **Worktree** | A linked git worktree of a clone. Not a registry entity — recorded per session as a fact (M17, S7). | New as vocabulary; agent-spawned worktrees stay distinguishable. |
-| **Curation state** | `captured → curated \| dismissed`, per session, single-sourced. | New — replaces manifest flags + `.dismissed.jsonl` + entry-existence inference. |
-| **Stale** | A curated session whose transcript grew after curation. Derived, never stored as a flag. | Kept as a concept, moved to derived-only. |
-| **Day bucket** | The work day a session belongs to, computed from its start time and the `day_cutoff` offset (default `04:00`). | Kept. Semantics live in code, never in the tree (M8). |
-| **Machine** | The hostname that performed a write. | Promoted from frontmatter trivia to a structural part of the sync story (M5). |
+## Terms
 
-Dropped vocabulary: **manifest** (the append-only snapshot log — the
-tree replaces it, M4; the word is contract-reserved, C3.5),
-**registry** (collides with `internal/harness/registry`, C4.2 — the
-docs say "the projects file"), **porcelain/plumbing** as user-facing
-words (the surface doc owns the replacement framing). *[Amended
-2026-09-11, Pass 2 markup (S8): SURFACE V1/V2 returns **plumbing**
-as a user-facing word in exactly one place — the namespace label
-`clast plumbing` — and keeps **porcelain** as a design-doc word.]*
+| Term | Meaning |
+|---|---|
+| **Session** | One agent conversation, identified by `(harness, native id)` ([ADR-0006](../decisions/0006-session-identity.md)). |
+| **Harness** | The agent tool a session ran in: `claude`, `codex`, `pi`, `opencode`, `hermes`, `cursor`, `devin`, `amp`, … clast implements `claude`, `pi`, `devin` and `amp` ([Session sources](../architecture/sources.md)). |
+| **Source** | The per-harness reader: how sessions are discovered, correlated to a project, and captured ([Session sources](../architecture/sources.md)). |
+| **Transcript** | The session's persisted record, in its harness's native format. |
+| **Capture** | The act of copying a live transcript into the journal, and the copy itself. |
+| **Journal** | The whole durable store ([The journal store](../architecture/journal-store.md)). |
+| **Entry** | A curated Markdown record of a session, written by the user (through wake). |
+| **Breadcrumb** | A one-line in-flight note, project-scoped or global ([Breadcrumbs](../specs/breadcrumbs.md)). |
+| **Project** | A logical workspace: one repo, however many clones of it exist. It has a stable internal **id**, it is keyed by its **normalized remote** when one exists, and it is named by its **slug** ([ADR-0008](../decisions/0008-identity-key-and-name.md)). |
+| **Clone** | One concrete directory that holds the project on one machine. It is keyed by its git common-dir and named by a **label** (dev, perf, review and so on). A clone is host-scoped ([ADR-0008](../decisions/0008-identity-key-and-name.md), [The journal store](../architecture/journal-store.md)). |
+| **Slug / Label** | The slug names the project. The label names the clone. Both are mutable human names, never keys ([ADR-0008](../decisions/0008-identity-key-and-name.md)). Label defaults follow the ladder in [ADR-0009](../decisions/0009-refuse-over-guess.md). |
+| **Worktree** | A linked git worktree of a clone. It is not a registry entity. Each session records it as a fact, so agent-spawned worktrees stay distinguishable ([ADR-0010](../decisions/0010-worktrees-are-session-facts.md)). |
+| **Curation state** | `captured → curated \| dismissed`, per session, single-sourced in the session directory ([Curation](../specs/curation.md)). |
+| **Stale** | A curated session whose transcript fingerprint changed after curation. It is derived, never stored as a flag ([Curation](../specs/curation.md)). |
+| **Day bucket** | The work day a session belongs to, computed from its start time and the `day_cutoff` offset (default `04:00`). The semantics live in code, never in the tree ([The journal store](../architecture/journal-store.md)). |
+| **Machine** | The hostname that performed a write. It is a structural part of the sync story ([ADR-0002](../decisions/0002-one-writer-per-file.md)). |
 
-- **M1 — the session is the unit of the model.** Everything the journal
+## Words clast does not use
+
+- **manifest** for the journal. The tree is the log, so no append-only
+  capture log exists ([ADR-0001](../decisions/0001-the-tree-is-the-log.md)).
+  The toolsmith contract reserves the word (C3.5): `clast manifest` is
+  the machine self-description (C3.1).
+- **registry** in user-facing text for the projects and clones files. The
+  docs say "the projects file". In code, `internal/registry` holds the
+  projects-file logic, and `internal/source/registry` and
+  `internal/harness/registry` hold the source and harness tables (C4.2).
+- **porcelain** in user-facing text. It is a design-doc word for the
+  top-level verbs. **plumbing** is a user-facing word in exactly one
+  place: the namespace label `clast plumbing`
+  ([ADR-0012](../decisions/0012-plumbing-namespace.md)).
+
+## Model rules
+
+- **The session is the unit of the model.** Everything the journal
   knows about a conversation hangs off one session directory. There are
   no cross-session logs to reconcile.
-- **M2 — "capture", not "snapshot".** Capture names the act (bring a
+- **"Capture", not "snapshot".** Capture names the act (bring a
   session into the journal) and reads as a verb the surface can use
   directly. "Snapshot" suggests a point-in-time copy of a whole store
   and collides with backup vocabulary.
   *Alternative:* keep "snapshot" for user familiarity. Rejected because
-  the fresh start (S1) is precisely the moment renames are free.
+  the fresh start made renames free.

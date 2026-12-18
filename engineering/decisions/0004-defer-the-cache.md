@@ -1,19 +1,55 @@
-# Defer the cache, and keep every query fact in JSON
+# ADR-0004: Defer the cache, and keep every query fact in JSON
 
-| # | Decision |
-|---|---|
-| S2 | Files as truth; a derived cache is allowed (deferred per M9). |
+**Status**: accepted
 
-- **M9 — the cache is deferred, with a constraint.** v1 answers every
-  query by walking `sessions/` and parsing the small JSON documents;
-  for the realistic corpus (thousands of sessions) a Go tree walk is
-  interactive-fast, and transcripts are only opened by verbs that show
-  turns. The constraint carried (per S2): nothing in the truth layer
-  may assume it is the only reader — every fact a query needs must be
-  in `session.json`/`curation.json`, never derived by re-reading the
-  transcript, so a later SQLite index (modernc, per C1.1) at
-  `$XDG_CACHE_HOME/clast/index.db` can be built from the JSON documents
-  alone and thrown away at will.
-  *Alternative:* ship the index in v1. Rejected until a walk is
-  measurably slow; a cache that ships before its truth layer settles
-  calcifies the schema.
+**Date**: 2026-09-11
+
+**Decision-Makers**: Beau Simensen (owner)
+
+## Context
+
+Files are the truth in clast, and a derived cache is allowed. A query
+index would make queries faster. But a cache that ships before its truth
+layer settles makes the schema hard to change.
+
+## Decision
+
+clast ships no query cache. It answers every query with a walk of
+`sessions/` that parses the small JSON documents. For a realistic corpus
+(thousands of sessions), a Go tree walk is fast enough for interactive
+use. Only the verbs that show turns open a transcript.
+
+The constraint that comes with this decision: nothing in the truth layer
+may assume that it is the only reader. Every fact that a query needs must
+be in `session.json` or `curation.json`. No query fact comes from a new
+read of the transcript. So a later SQLite index (modernc, per C1.1) at
+`$XDG_CACHE_HOME/clast/index.db` can be built from the JSON documents
+alone, and deleted at any time.
+
+## Consequences
+
+### Positive
+
+- The record schema can change without a cache migration.
+- A later index needs no transcript parsing.
+
+### Negative
+
+- Every query pays for a full tree walk.
+
+### Neutral
+
+- `$XDG_CACHE_HOME/clast/` holds private caches that are not a query
+  index: the retro summary cache (`retro/`) and the amp scan checkpoints
+  (`amp/`).
+
+---
+
+## Notes
+
+- Rejected: ship the index in v1. Rejected until a walk is measurably
+  slow.
+- Related to [ADR-0001](0001-the-tree-is-the-log.md) and
+  [ADR-0005](0005-store-bytes-not-semantics.md).
+
+## Amendments
