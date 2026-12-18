@@ -1,0 +1,143 @@
+version: 1
+route: c36b64165e01ec4e1d891d733784cf443b8427e3c1fe29954866c1276fb0ac43
+targets:
+    engineering/architecture/journal-store.md:
+        mapping: bcc495d4b1c6ba9088d3735da022ca89bb17e8082f247dbde97e6dd0f28c054e
+        sha256: 9d4fc2a7877c049f1b622dc56a03680136d30d4c9aabd92e71a55fd7e4d81558
+        origin: created
+    engineering/architecture/sources.md:
+        mapping: 4771addd04b9e85849501bab26225099dbb0562c7b27d12f1c3eca006dd3bd3a
+        sha256: 5ca7609f9a306ca3674c0284363d329b51f24380525f2b0d722c9bc32447cc8d
+        origin: created
+    engineering/decisions/0001-the-tree-is-the-log.md:
+        mapping: aac401a7eeb1f3b8363040bc213dd8541b21dcf8b66467c1ac1aa64d30859682
+        sha256: abcb2fb7623df7425288aa6c7b05156f80f21dbbf3601e78390e98c9796cd089
+        origin: created
+    engineering/decisions/0002-one-writer-per-file.md:
+        mapping: b9c53d15d4a141529bae64d6259998b4a5c0cb35b09137e3c035a9826497de1d
+        sha256: b0e30c9942cb0c28f681e9096dff43db390fd08ad93bd7b95ddb6f16653435cf
+        origin: created
+    engineering/decisions/0003-journal-default-location.md:
+        mapping: 9e5c0a639aa9a28e33b152a8a8a972c3d967607446eb74957c1b815689d64523
+        sha256: eeda57c7e6b6b6d3fc555a8c8d6393640dd49ae336cc1596e5550d07031dcaa0
+        origin: created
+    engineering/decisions/0004-defer-the-cache.md:
+        mapping: 10b1a710bc4683202ce558d5c7a80382b3c628ce48e1266c4a39fd27263f93e3
+        sha256: 0afd4d9d606beb33cc15100c204c8c6fa12588b968232d88c62284520ad34562
+        origin: created
+    engineering/decisions/0005-store-bytes-not-semantics.md:
+        mapping: b24687204a71f65b92c3434ee38cf4db62ff3fdf33a1064040b3b464df3298a0
+        sha256: 97b14f2e9e29f4232933e9d0373db3296b46a2f8ab7cacc89fb25dc9369d7b66
+        origin: created
+    engineering/decisions/0006-session-identity.md:
+        mapping: 4131c67ade6f17e9a9d572313cdae419b9340237a97e22a4b816579135299512
+        sha256: eb6ddb9ac8b9825c5f79cd62954b567277f4a43f92fcfd617f177ee70acd7b17
+        origin: created
+    engineering/decisions/0007-port-and-diverge.md:
+        mapping: 7d5eb8256bb8e4572d1a9937b3cc5d54fd7782baf35e0be671149fcac3d34621
+        sha256: 28882aee043ea21cefa65f942ee5bb631da43e743170c7f454a11fac85091f09
+        origin: created
+    engineering/decisions/0008-identity-key-and-name.md:
+        mapping: 6ccc09ee4c078f770551770895486efd06961bbe704f9910d6dd3afc37a34626
+        sha256: 3f475968658ce5a026a0f4bf40ffde2d907b92dfe1cae0b3ad4b0662e13a93b9
+        origin: created
+    engineering/decisions/0009-refuse-over-guess.md:
+        mapping: 0f991d6c1503916ef1ed42fb3cf3dd45c9f3a2baf6cf5dea047559cdb4e1d7c4
+        sha256: 2cda16cd86923ea266f5cc9369a1c64d953804de63c7619e796acd2353fb4731
+        origin: created
+    engineering/decisions/0010-worktrees-are-session-facts.md:
+        mapping: a2ba3c2876c18c58cab9200116367e09bad6910dacd4247015be7465a027a8ef
+        sha256: 9be884426094019ce034f90ba4d5886395ee81928b479290c41b5b668a025fd4
+        origin: created
+    engineering/decisions/0011-assets-resolve-live.md:
+        mapping: 50e2eeb3159ccab320a215ecb0fa0dc70ed9648cd0cf4c69a338a0132b8960c1
+        sha256: 934a7268ff96176e8376fc6a224b365b7003b6e5bcf855a10ff7834a414166e0
+        origin: created
+    engineering/decisions/0012-plumbing-namespace.md:
+        mapping: 1c97baa6f243480e24e6ca506447059e050c4add8f9f20d265b27a7c7ebd92e1
+        sha256: 673533e0585976355f0404a99535200a8dd4682974fbb21d5f5dc727d7ab6058
+        origin: created
+    engineering/decisions/0013-shapes-one-flow-two-forms.md:
+        mapping: 5091984b630010e8c0b40f65edb426b253a7b471652ed1a5e9e91f2b24ff0ce9
+        sha256: 6226a415f437f84ecda5f5f623d9be36ce32f2cc412b17dd18767236454681be
+        origin: created
+    engineering/decisions/0014-shape-document-verbs.md:
+        mapping: be5bafdad76518d62b4347c4410a2d0a60a1c178ae4de862bf55427a1f53545a
+        sha256: 95ed0eca103c6904c7dc508e6016168c960a9af19d618c4c72a02cbd29933f0f
+        origin: created
+    engineering/decisions/0015-one-openai-compatible-endpoint.md:
+        mapping: 537cb3c55fabbeda6f021be297e364ba0be5f1943d99a688d3b9bce58704a706
+        sha256: 290d7de48bad62bcd245f274b15a6fceb6f032e137a658728b6ffc29678b2ad2
+        origin: created
+    engineering/product/glossary.md:
+        mapping: a0e097b5914e0d8d5a9a38cb0ece425d88e0c4c704ae0699086ddeee8fd70e9f
+        sha256: 50a712776157bad70c851bca6c2edbc0383b706ac79996e3265e731c726968e3
+        origin: created
+    engineering/product/scope.md:
+        mapping: f65f98acfb21789b4151abd20f5aee75cd9dcab67fff77afa0fb3a2ce1ff5537
+        sha256: 72b203b85890a30f684d465868f60cc4ffe6bfa1c6123994e39b52508bcb6c39
+        origin: created
+    engineering/product/vision.md:
+        mapping: ee1d3cda201b009df9f7517f6de652785a0e1569598c8998caaaff784b2f9860
+        sha256: e17d9d78c9a2178f9f0bd2b13fd64e2596f82ebd6ad39d2b717029ef492d5811
+        origin: created
+    engineering/reference/cli.md:
+        mapping: 79af9fee020b57a5376db07fab0acebea7645a430365f43e0b300fefabe43724
+        sha256: 8a66f8d541e25b6007b01ff08a428993d16439f98087256c1d711586dbe04453
+        origin: created
+    engineering/reference/configuration.md:
+        mapping: bed9446536b449b763508dea181f14c7b91dde5617564e3efbf7c8312d537bea
+        sha256: 4d60da4ea1b0fbd2cba73a14f2e4062498a74e1989433931c5a9fb8732e96fb6
+        origin: created
+    engineering/reference/harness-storage.md:
+        mapping: 601b5905fdb4ec54080bea19859128a2cead37a1daee2070d361fee25a0211a9
+        sha256: e5c2a0cbba7ab51efbcb2fa8c1ada24ba3cebf241f84fe59bcd832f3e322163e
+        origin: created
+    engineering/specs/asset-verb.md:
+        mapping: 53b8a9e85ebf2c037c4cb536d0005eac77db0ba40d03a984e983726d2f87c8fe
+        sha256: e215781167dedea7e0095e6e557583b10488086c65ddbdbf77ac2908e8a24adc
+        origin: created
+    engineering/specs/breadcrumbs.md:
+        mapping: 4c013cf95119946a94b3d67ae61aae9f353b084da9cbd46e9e3f6ca30fe346ac
+        sha256: 2e961586f15f12d2a1ae8340561c8d2ae6d3eaadc2e5f56c9810f5a162d61f62
+        origin: created
+    engineering/specs/capture.md:
+        mapping: 0bfad8f6ce913e539cc652762177432a80a424abc25e5745b485ed8048b43f37
+        sha256: 89088939cd5077c2dbdb6977738afe1e0c6e98ee7ace931fad33ab80d273abe4
+        origin: created
+    engineering/specs/claude-code-projection.md:
+        mapping: 0ae5f759f95d50f890c6a8e25be878aded8c0379df596c2b7223c426ff9968d2
+        sha256: 01f6ecb15a59da89dbd88f4186a89c43038c3f9522ce792aa35c78310df7ef8e
+        origin: created
+    engineering/specs/curation.md:
+        mapping: 89e4e6f0db13f560a75c107702f6d09b2d0afb8c0d957a2258b9514a2a46fa16
+        sha256: cf3d60b1ceea1e1a25db00772ee06eb13ca45d2d83821f48642e7cbbaabad918
+        origin: created
+    engineering/specs/doctor.md:
+        mapping: 781f37f29641ce1de4023a3316035fd4cfd119dea4ea929d6581caa470a4af33
+        sha256: 33b4dd2ccb36fa82e1f08e5e0a8ab99a2a8c7e155a23d4d42892833145101922
+        origin: created
+    engineering/specs/locators.md:
+        mapping: 1eb531b62afe4b63f8b18575c77b9e9db5b545a8ab9936f67b953080f2cc1503
+        sha256: 708b41c9e52a5c093d2815291f2733249df0abb14e1f847692d49291150d4077
+        origin: created
+    engineering/specs/output-and-exit.md:
+        mapping: e4b0e4bc411bc31282864c5e6ec462ecfe98fcccef8aa178f1850f04bff07b62
+        sha256: 350a3dcc6a57dcf27796c4370aa327f2e0a0c9ed8bf204626581579deae97aef
+        origin: created
+    engineering/specs/query-verbs.md:
+        mapping: 4c678027bb58f0d4a306acd0af164158a8b6217e38926cc433cd22b6d930add3
+        sha256: 56c8ac21850272abc8c55c10100f9013ee2f6c2fdf83b0e6990b91c962d0cea5
+        origin: created
+    engineering/specs/registry.md:
+        mapping: 1c1c3bb4351a8be558474b74836d1d1e14ecc9e4063ccd78f1db04acb7eb5215
+        sha256: a20d1dee27973b3b80a90b42b7f9ec90d6004d990f47ece98a9af07a6e9b4f7f
+        origin: created
+    engineering/specs/shapes.md:
+        mapping: 7ef3ca3372b57953eeddff2147d09da064bd4918601844d0880d87088ed45617
+        sha256: 2282b7e7ad1ad2210be3ac539c6201a206008ae7d3eb9f265cd9c3b224b0298c
+        origin: created
+    engineering/specs/source-constraints.md:
+        mapping: 0524639d6d7a7e5e946863b5968b3938d602f009a57dc1f3974d3380ae67b05e
+        sha256: 74331d6ef622209bf6dbccd47a622a42377a53faf48f177f87faeb5335616fb4
+        origin: created
