@@ -66,14 +66,21 @@ files:
         - [ADR-0013: A shape is one flow with two delivery forms](0013-shapes-one-flow-two-forms.md)
         - [ADR-0014: Every shape has a same-named plumbing document verb](0014-shape-document-verbs.md)
         - [ADR-0015: One OpenAI-compatible endpoint](0015-one-openai-compatible-endpoint.md)
-    rendered: sha256:14ab4e1ec51f2b31a9b042c996ad73383722090f81183a77fd204c325c79ac4d
+        - [The amp CLI is the whole transport](0016-amp-cli-transport.md)
+        - [A source failure is a disclosure, never a failed sweep](0017-degraded-sweep-exits-zero.md)
+        - [Sources read transcript events through an optional interface](0018-transcript-reader.md)
+    rendered: sha256:286a0d104fc9c52d6d08758716208ca59207a32860c880d54f89e1ae0bb7d92d
   - path: engineering/implementation/README.md
     asset: templates/readme-implementation.md
     source: embedded
     template: sha256:7c653a9fe32a865b2bb09c15bb1456d3d126c79363db5f7d7ae0dd94fe1af1df
     vars:
-      index: No pages yet.
-    rendered: sha256:8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+      index: |-
+        - [Testing the LLM client and the progress line](llm-testing.md)
+        - [Pi source fixtures and validation](pi-validation.md)
+        - [Release process](release.md)
+        - [How clast uses remotekey](remotekey-usage.md)
+    rendered: sha256:d584dbd6d02468ad9ec02f9c9cbe2274897ec3f83bcd30b2eeb496ba303f3293
   - path: engineering/product/README.md
     asset: templates/readme-product.md
     source: embedded
@@ -94,23 +101,34 @@ files:
         - [clast configuration](configuration.md)
         - [Former IDs](former-ids.md)
         - [Harness storage map](harness-storage.md)
-    rendered: sha256:98ae4025e9a1e3ef68be36c5d2a64a1f5bebd6ef14957bf74b7dccd7b3ce099f
+        - [The curl installer](installer.md)
+        - [Pi session format](pi-format.md)
+    rendered: sha256:5f6e02741eeb9c439beca3d674c9bc0850d006ee10a126de49e341abae5f65af
   - path: engineering/specs/README.md
     asset: templates/readme-specs.md
     source: embedded
     template: sha256:f0cbb7a2cfaff1b493b0111843cd7c54efadeea961f87b2240016780cbde9797
     vars:
       index: |-
+        - [The amp source](amp-source.md)
+        - [The analyze transcript view](analyze-transcripts.md)
+        - [The analyze verb](analyze.md)
         - [The asset verb](asset-verb.md)
         - [Breadcrumbs](breadcrumbs.md)
+        - [The capture selection policy](capture-policy.md)
         - [Capture](capture.md)
         - [The claude-code projection](claude-code-projection.md)
         - [Curation](curation.md)
+        - [The devin source](devin-source.md)
         - [Doctor](doctor.md)
+        - [The LLM client](llm-client.md)
+        - [LLM failures in retro, wake and brief](llm-failures.md)
         - [Locators and day grammar](locators.md)
         - [Output and exit codes](output-and-exit.md)
+        - [The pi capture source](pi-source.md)
+        - [The progress line](progress-line.md)
         - [Query verbs](query-verbs.md)
         - [The project registry](registry.md)
         - [The wake, brief and retro shapes](shapes.md)
         - [Constraints every source obeys](source-constraints.md)
-    rendered: sha256:2698d6d488724a46b6a6b2d93122ba8edd0ec23b10e856561171e4d7c34d38f0
+    rendered: sha256:4a8065be7e41be45080e5bc40251c3b2af67b07b3a47573f505c7e347158704e

@@ -1,0 +1,75 @@
+version: 1
+route: 888a5d2f935a7d0c5a4c8fec89a0cf25ba81c32eab95de53db55a048b8fa4c94
+targets:
+    engineering/decisions/0016-amp-cli-transport.md:
+        mapping: 51eaf0c072dddf7d23f1d0fa644ee196b4d9d7f80b93c9c62dcba6166a10d4f9
+        sha256: dd2e3464c3fdb871a45aaddee463745270913796c005a9c24c78247654545c84
+        origin: created
+    engineering/decisions/0017-degraded-sweep-exits-zero.md:
+        mapping: 0f3887985343da7756ac3a7d3ffcd36a76ced32dea4c7dbf5efecead76ab8a50
+        sha256: 4f3c6453010846718cb5461736e6de0cc911f4ace3011f281de761b0d5a8396d
+        origin: created
+    engineering/decisions/0018-transcript-reader.md:
+        mapping: 014c760cd4a8ceda04c927e6b9fc1e1a291938d47a7324048ea778e1e2bca43d
+        sha256: 834b21920db59ee3afc84ba4b34e081ab284f44ce270c518672cd8cd566a262b
+        origin: created
+    engineering/implementation/llm-testing.md:
+        mapping: d7465f1aea8b7cc1035f4d019a23b37b5a7ae69643342beaac8fe7867a32657d
+        sha256: b2272ac50b775f92dd45c5cc19304a015c1835f9e65e4c83c74cef7e3ed71705
+        origin: created
+    engineering/implementation/pi-validation.md:
+        mapping: 915f5aa2d586b5d2017718104777b302f735baca00a3a4c2184c8d1520ddcd3a
+        sha256: 237fc27de8d257973a91ad661f682cdd4c828772bcc4acf56c72df736b50c601
+        origin: created
+    engineering/implementation/release.md:
+        mapping: 2db7b55704272d04de4d65507b110c1588d4dab4aa20beb46abae975e7e5f7df
+        sha256: e6ee29e31679a804994541e926886dec852747515c2fc00a2a4ffeb2017948ad
+        origin: created
+    engineering/implementation/remotekey-usage.md:
+        mapping: 43b79cac506a967b02de8d333cb85e6928000a5af54d20f49fe2cade3cb0c988
+        sha256: 886f651d69161fff89d8dadaa2bfe4e80397781e980052f67628770febdf21d6
+        origin: created
+    engineering/reference/installer.md:
+        mapping: 2e657d8cfa82758ac24018253e4bfdada52fc283dd2b8bf59c626d5f40a6448a
+        sha256: 032de4991dc43bde3d57ccd755a61aad9e71fad7e8d6db78b32622c9059d5665
+        origin: created
+    engineering/reference/pi-format.md:
+        mapping: 5c01e38d40904c5951e2989ffecaa50bf91941906d802b121fa3c78873408574
+        sha256: ae22658002970929ec2824579f2bf11a3a01a48437f9a366ee1d51dc4bb06344
+        origin: created
+    engineering/specs/amp-source.md:
+        mapping: fccfb0ef09fc6068595aa193b299be74fd8871e36ba3668b70d171cb8b0b29e8
+        sha256: eea532b5d0924c5a849327e833e4a21429483136ff3065e8609b5d30d01becec
+        origin: created
+    engineering/specs/analyze-transcripts.md:
+        mapping: 166dd8f34a1d236357ca92c848dcadb8a0ba9316c38d2ad5afe7be87ee0ba5cf
+        sha256: b89b5292b200e01ab455d023678b40b135ead235f7ecb3100d073266208410ac
+        origin: created
+    engineering/specs/analyze.md:
+        mapping: 9cf7a1f8d4b6c74d887784f1aa37e26e525b77874c6b5652a40e0592c73d08d3
+        sha256: dcf8ea8c7adc42b16c5acbc4ad925d0d5096adc04966f7d838601f87aaae2fbe
+        origin: created
+    engineering/specs/capture-policy.md:
+        mapping: 29860c79a9593dee21ce6bd7fc4417ee95368e8accdc9b703e9648dcca52e47c
+        sha256: 297d17356f054880454957a06d4f0c0214a231baeb8fb72d976d04be87e10bcd
+        origin: created
+    engineering/specs/devin-source.md:
+        mapping: de603fb3c80224f2365bc6e2a444ca35f5a58c5aa4e7c935f81fee0fb9e09f32
+        sha256: 7f83407a49da700c2e72a40397d750cdae27bf791d18017185d1f4eb4984a708
+        origin: created
+    engineering/specs/llm-client.md:
+        mapping: 86b7097b1d6e81488e0c65747acdd34fcaacf43d5b181ddc723851d49443a20f
+        sha256: 530219376812b0bfc6c9ace86860dcf4d601e70c1c25ce46db5137d42a259e60
+        origin: created
+    engineering/specs/llm-failures.md:
+        mapping: c611d183d4130009511f671b8e938fa9db917113966a10b3eb2ce566e644eb0b
+        sha256: 9bf1752b79bb347566b4b34d7058af4f9eddfbc230ea5345dd70610c1ffceac7
+        origin: created
+    engineering/specs/pi-source.md:
+        mapping: b1a8e09d46a1b8245747eb597297a3f7e7732f876d1ade39cbb24396c10ce4c7
+        sha256: 2654b6c2aaeb4068511f0e77a001d1dc18aba8b7c2bdd476e365ce283fcd4574
+        origin: created
+    engineering/specs/progress-line.md:
+        mapping: 5cb03aa24d079a46ecaacf6334a2bd78ed4ee7385495dfacdb6b17eb39d03556
+        sha256: ad5337b0a4ec9d94ce22cc17519569ffdd49059b0b3541f3faff023b4a590533
+        origin: created
