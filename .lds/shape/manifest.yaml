@@ -1,0 +1,354 @@
+version: 2
+sources:
+  clast-reboot/MODEL.md: {sha256: "fbead75ac6c63c24a73c63db011edb4d892e5dfd07b40085ee9f7eeb5b51249a", lines: 534}
+  clast-reboot/PLAN.md: {sha256: "0541034987b6b7b11bf0be5189f2c4981579fb308b26610757e958af5efabc6a", lines: 170}
+  clast-reboot/SOURCES.md: {sha256: "8b9cd8ecdd6c59bb99f60c51a07d927996fba71267e8848a16f0e660be317349", lines: 216}
+  clast-reboot/SURFACE.md: {sha256: "f63a38a5134502cbe5e3a33f34a9d8b0d67082bb52dea9df3e7c3f308d44e95b", lines: 657}
+route: "c36b64165e01ec4e1d891d733784cf443b8427e3c1fe29954866c1276fb0ac43"
+entries:
+  - id: vision
+    from:
+      - {file: clast-reboot/PLAN.md, lines: 33}
+      - {file: clast-reboot/MODEL.md, lines: 11-13}
+    header: {file: clast-reboot/PLAN.md, lines: 29-30}
+    to: engineering/product/vision.md
+    title: clast vision
+    confidence: high
+    reason: "the product intent: capture, curate, resurface"
+    aliases: [S3]
+  - id: glossary
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 19-55}
+    to: engineering/product/glossary.md
+    title: Glossary
+    confidence: high
+    reason: defines the product terms
+    aliases: [M1, M2]
+  - id: scope
+    from:
+      - {file: clast-reboot/PLAN.md, lines: 29-31}
+      - {file: clast-reboot/MODEL.md, lines: 500-534}
+    to: engineering/product/scope.md
+    title: Scope and non-goals
+    confidence: high
+    reason: what v1 does not do, and which sources it covers
+    aliases: [S1]
+  - id: journal-store
+    from:
+      - {file: clast-reboot/PLAN.md, lines: 36}
+      - {file: clast-reboot/MODEL.md, lines: 91-110}
+      - {file: clast-reboot/MODEL.md, lines: 155-159}
+      - {file: clast-reboot/MODEL.md, lines: 327-332}
+    header: {file: clast-reboot/PLAN.md, lines: 29-30}
+    to: engineering/architecture/journal-store.md
+    title: The journal store
+    confidence: high
+    reason: the parts of the store and how files relate
+    aliases: [S6, M8]
+  - id: sources
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 384-401}
+      - {file: clast-reboot/MODEL.md, lines: 405-430}
+      - {file: clast-reboot/MODEL.md, lines: 431-464}
+    to: engineering/architecture/sources.md
+    title: Session sources
+    confidence: high
+    reason: the source registry, its duties and the capture postures
+    aliases: [M12, M13]
+  - id: the-tree-is-the-log
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 112-120}
+    to: engineering/decisions/0001-the-tree-is-the-log.md
+    title: The tree is the log
+    confidence: high
+    reason: "expensive to reverse: the stored layout has no manifest; rejects an append-only event log"
+    aliases: [M4]
+  - id: one-writer-per-file
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 121-141}
+      - {file: clast-reboot/MODEL.md, lines: 336-349}
+    to: engineering/decisions/0002-one-writer-per-file.md
+    title: One writer per file
+    confidence: high
+    reason: "a rule that every journal writer obeys: it is the whole sync guarantee"
+    aliases: [M5]
+  - id: journal-default-location
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 142-151}
+    to: engineering/decisions/0003-journal-default-location.md
+    title: The journal has its own default location
+    confidence: medium
+    reason: "expensive to reverse: every install stores its journal there; rejects ~/.claude/journal"
+    aliases: [M6]
+  - id: defer-the-cache
+    from:
+      - {file: clast-reboot/PLAN.md, lines: 32}
+      - {file: clast-reboot/MODEL.md, lines: 353-365}
+    header: {file: clast-reboot/PLAN.md, lines: 29-30}
+    to: engineering/decisions/0004-defer-the-cache.md
+    title: Defer the cache, and keep every query fact in JSON
+    confidence: high
+    reason: "a rule for every record writer (no fact only in the transcript); rejects a v1 index"
+    aliases: [S2, M9]
+  - id: store-bytes-not-semantics
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 376-383}
+    to: engineering/decisions/0005-store-bytes-not-semantics.md
+    title: The journal stores a harness's bytes, not its semantics
+    confidence: high
+    reason: "a rule that every source obeys: facts are extracted at capture"
+    aliases: [M10]
+  - id: session-identity
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 197-205}
+    to: engineering/decisions/0006-session-identity.md
+    title: A session is its harness and native id
+    confidence: high
+    reason: "expensive to reverse: directory names and every key carry the pair; rejects bare native ids"
+    aliases: [M11]
+  - id: port-and-diverge
+    from:
+      - {file: clast-reboot/PLAN.md, lines: 35}
+      - {file: clast-reboot/SOURCES.md, lines: 16-29}
+      - {file: clast-reboot/MODEL.md, lines: 369-374}
+      - {file: clast-reboot/MODEL.md, lines: 402-404}
+    header: {file: clast-reboot/PLAN.md, lines: 29-30}
+    to: engineering/decisions/0007-port-and-diverge.md
+    title: Port and diverge from prior art
+    confidence: high
+    reason: "rejects vendoring agentsview or deja-vu; later amended by the remotekey shared module"
+    aliases: [S5]
+  - id: identity-key-name
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 277-296}
+    to: engineering/decisions/0008-identity-key-and-name.md
+    title: Identity, key and name are three things
+    confidence: high
+    reason: "expensive to reverse: project.json and clones files store ids and keys; rejects slug-as-key"
+    aliases: [M15]
+  - id: refuse-over-guess
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 297-303}
+    to: engineering/decisions/0009-refuse-over-guess.md
+    title: The label ladder, and refuse over guess
+    confidence: medium
+    reason: "a rule that every locator and label resolution obeys; rejects auto-suffixed labels"
+    aliases: [M16]
+  - id: worktrees-are-session-facts
+    from:
+      - {file: clast-reboot/PLAN.md, lines: 37}
+      - {file: clast-reboot/MODEL.md, lines: 304-314}
+    header: {file: clast-reboot/PLAN.md, lines: 29-30}
+    to: engineering/decisions/0010-worktrees-are-session-facts.md
+    title: Worktrees are session facts, not registry rows
+    confidence: high
+    reason: "rejects a worktree tier; session.json carries worktree and branch"
+    aliases: [S7, M17]
+  - id: assets-resolve-live
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 475-496}
+    to: engineering/decisions/0011-assets-resolve-live.md
+    title: Assets resolve live through a verb
+    confidence: high
+    reason: "a rule for every prompt consumer (verbs and skills); rejects inlining prompts at install"
+    aliases: [M18]
+  - id: plumbing-namespace
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 21-81}
+    to: engineering/decisions/0012-plumbing-namespace.md
+    title: One binary, and a plumbing namespace for the audience boundary
+    confidence: high
+    reason: "a rule for every verb's placement; rejects two binaries"
+    aliases: [V1, V2, V3, D1]
+  - id: shapes
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 148-187}
+    to: engineering/decisions/0013-shapes-one-flow-two-forms.md
+    title: A shape is one flow with two delivery forms
+    confidence: high
+    reason: "a rule for every shape (the push-down rule); rejects rendering flows into SKILL.md"
+    aliases: [V6, V7]
+  - id: shape-document-verbs
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 188-221}
+    to: engineering/decisions/0014-shape-document-verbs.md
+    title: Every shape has a same-named plumbing document verb
+    confidence: medium
+    reason: "rejects composing wake and brief in the flow; assembly logic goes below the line"
+    aliases: [V8, D7]
+  - id: openai-compatible-endpoint
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 247-256}
+    to: engineering/decisions/0015-one-openai-compatible-endpoint.md
+    title: One OpenAI-compatible endpoint
+    confidence: high
+    reason: "rejects claude -p as the engine and a provider abstraction"
+    aliases: [V12]
+  - id: curation
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 59-87}
+      - {file: clast-reboot/MODEL.md, lines: 207-221}
+      - {file: clast-reboot/MODEL.md, lines: 223-245}
+      - {file: clast-reboot/MODEL.md, lines: 247-252}
+      - {file: clast-reboot/SURFACE.md, lines: 303-325}
+    to: engineering/specs/curation.md
+    title: Curation
+    confidence: high
+    reason: "the state machine, curation.json, entry.md and the verbs that move a session"
+    aliases: [M3, M7, V14, V15, V16]
+  - id: capture
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 260-302}
+      - {file: clast-reboot/SURFACE.md, lines: 462-484}
+      - {file: clast-reboot/MODEL.md, lines: 161-195}
+    to: engineering/specs/capture.md
+    title: Capture
+    confidence: high
+    reason: "how capture works, its source selection and session.json"
+    aliases: [V13, V30]
+  - id: registry
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 415-426}
+      - {file: clast-reboot/SURFACE.md, lines: 373-391}
+      - {file: clast-reboot/MODEL.md, lines: 254-275}
+    to: engineering/specs/registry.md
+    title: The project registry
+    confidence: high
+    reason: "init, the registry queries and the project and clones files"
+    aliases: [V26, V23, V24]
+  - id: breadcrumbs
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 347-352}
+      - {file: clast-reboot/SURFACE.md, lines: 427-436}
+      - {file: clast-reboot/MODEL.md, lines: 316-325}
+    to: engineering/specs/breadcrumbs.md
+    title: Breadcrumbs
+    confidence: high
+    reason: "the breadcrumb verbs and their file format"
+    aliases: [V19, V27]
+  - id: locators
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 82-99}
+    to: engineering/specs/locators.md
+    title: Locators and day grammar
+    confidence: high
+    reason: how verbs address sessions, projects and days
+    aliases: [V4, V5]
+  - id: shape-flows
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 222-246}
+    to: engineering/specs/shapes.md
+    title: The wake, brief and retro shapes
+    confidence: high
+    reason: the flow of each shape
+    aliases: [V9, V10, V11]
+  - id: query-verbs
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 329-346}
+      - {file: clast-reboot/SURFACE.md, lines: 353-369}
+    to: engineering/specs/query-verbs.md
+    title: Query verbs
+    confidence: high
+    reason: "sessions, show, stats, whereami and the shape documents"
+    aliases: [V17, V18, V20, V21, V22]
+  - id: asset-verb
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 395-411}
+    to: engineering/specs/asset-verb.md
+    title: The asset verb
+    confidence: high
+    reason: "how plumbing asset serves the resolved content"
+    aliases: [V25]
+  - id: doctor
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 437-449}
+    to: engineering/specs/doctor.md
+    title: Doctor
+    confidence: high
+    reason: "what doctor checks and how it exits"
+    aliases: [V28, D6]
+  - id: claude-code-projection
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 541-570}
+    to: engineering/specs/claude-code-projection.md
+    title: The claude-code projection
+    confidence: high
+    reason: "the skills, the settings.json splice and the SessionStart hook"
+    aliases: [V32, V33, D5]
+  - id: output-and-exit
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 574-617}
+    to: engineering/specs/output-and-exit.md
+    title: Output and exit codes
+    confidence: high
+    reason: "error codes, exit codes and the --json schemas"
+    aliases: [V34, V35]
+  - id: source-constraints
+    from:
+      - {file: clast-reboot/MODEL.md, lines: 465-471}
+      - {file: clast-reboot/SOURCES.md, lines: 102-124}
+    to: engineering/specs/source-constraints.md
+    title: Constraints every source obeys
+    confidence: high
+    reason: verified harness facts that every source must honor
+    aliases: [M14]
+  - id: cli
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 103-145}
+      - {file: clast-reboot/SURFACE.md, lines: 450-458}
+    to: engineering/reference/cli.md
+    title: clast CLI
+    confidence: high
+    reason: "the verb tables, the global flags and the chassis verbs"
+    aliases: [V29]
+  - id: configuration
+    from:
+      - {file: clast-reboot/SURFACE.md, lines: 488-537}
+    to: engineering/reference/configuration.md
+    title: clast configuration
+    confidence: high
+    reason: the config keys and the env surface
+    aliases: [V31, D8]
+  - id: harness-storage
+    from:
+      - {file: clast-reboot/SOURCES.md, lines: 86-98}
+    to: engineering/reference/harness-storage.md
+    title: Harness storage map
+    confidence: medium
+    reason: "where each harness stores sessions; lookup material for future sources"
+excluded:
+  - {file: clast-reboot/MODEL.md, lines: 1-9, reason: "title and lock status: history"}
+  - {file: clast-reboot/MODEL.md, lines: 15, reason: rule}
+  - {file: clast-reboot/MODEL.md, lines: 17, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 57, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 89, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 153, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 334, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 351, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 367, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 473, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/MODEL.md, lines: 498, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 1-17, reason: "title, lock status and markup history"}
+  - {file: clast-reboot/SURFACE.md, lines: 19, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 101, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 146, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 258, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 327, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 371, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 393, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 413, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 460, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 486, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 539, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 572, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SURFACE.md, lines: 619-657, reason: "draft-1 mapping and Pass 3 handoff: history"}
+  - {file: clast-reboot/SOURCES.md, lines: 1-12, reason: "title and research status: history"}
+  - {file: clast-reboot/SOURCES.md, lines: 14, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SOURCES.md, lines: 31-82, reason: "pointers into the owner's private repos: no lasting fact for clast"}
+  - {file: clast-reboot/SOURCES.md, lines: 84, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SOURCES.md, lines: 100, reason: "section heading; the page has its own title"}
+  - {file: clast-reboot/SOURCES.md, lines: 126-145, reason: "fixture inventory in private repos: no lasting fact for clast"}
+  - {file: clast-reboot/SOURCES.md, lines: 147-216, reason: "wip tiers survey; its lessons live in ADRs 0008-0010 and the code"}
+  - {file: clast-reboot/PLAN.md, lines: 1-27, reason: "design-phase status and session context: history"}
+  - {file: clast-reboot/PLAN.md, lines: 34, reason: "S4 is the design-phase method: history"}
+  - {file: clast-reboot/PLAN.md, lines: 39-170, reason: "intake recap (its D ids are aliased on the SURFACE pages), pass status, agenda and dated notes: history"}
