@@ -179,7 +179,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 }
 
 // curationJSON is show's curation --json field: state is always present
-// (derived per MODEL §2 even when curation.json itself is absent — the
+// (derived per engineering/specs/curation.md even when curation.json itself is absent — the
 // `captured` case); the rest ride only when curation.json exists.
 type curationJSON struct {
 	State                string                   `json:"state"`
@@ -202,7 +202,7 @@ func curationPayload(item journal.WalkItem) curationJSON {
 }
 
 // entryJSON is show's entry --json field: nil when the session carries no
-// entry.md (MODEL §4: present iff curated).
+// entry.md (engineering/specs/curation.md: present iff curated).
 type entryJSON struct {
 	Title string   `json:"title"`
 	Tags  []string `json:"tags"`
@@ -322,7 +322,7 @@ func writeTranscriptHuman(streams *iostreams.Streams, turns []source.Turn) error
 }
 
 // projectLabel renders a session's project/label fact: "<slug>/<label>"
-// when the session has a frozen project (MODEL §4), "-" for a
+// when the session has a frozen project (engineering/specs/registry.md), "-" for a
 // projectless one.
 func projectLabel(item journal.WalkItem) string {
 	if item.Session.Project == nil {

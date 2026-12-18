@@ -1,0 +1,430 @@
+version: 1
+head: 15edf60
+dirty: true
+files:
+  README.md:
+    sha256: d84ce8b5e175b3ab3d344fbacde18c3cf1c924967c225a1daccb914471ac9bb9
+    lines: 144
+    kind: cited
+    cited_by: ['scripts/publish_unstable_test.go:91', 'scripts/publish_unstable_test.go:387', 'scripts/publish_unstable_test.go:467']
+    disposition: stay
+    note: root README
+  assets/agent-guidance.md:
+    sha256: 1339e7624ca27044554455afc50ace8a504951b84ccbe93b84aab0660a584ab1
+    lines: 8
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'internal/cli/e2e_test.go:3807', 'internal/cli/e2e_test.go:3816']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/claude-code/skills/brief/judgment.md:
+    sha256: 709adb46966b3a95b23724113b7f536683738da53eab0422edc37af8880393dc
+    lines: 14
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/claude-code/skills/retro/judgment.md:
+    sha256: 598dbe31c56b9f852ca49f5a3ff2c93e33b522ea138b8b5566f05eedde4d8a1b
+    lines: 17
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/claude-code/skills/wake/judgment.md:
+    sha256: 97c08420c5bea8922f37d500baf6f155e3e2677a1f7da89c303e1f7d20115b44
+    lines: 14
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/flows/brief.md:
+    sha256: da3fc2056881dfa19d806aad35f34904c50b574bc9d9e8ae2c96016304696376
+    lines: 53
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/claude-code/skills/brief/judgment.md:7', 'internal/prompt/prompt.go:33', 'internal/verbs/briefverb/briefverb.go:11', 'internal/verbs/briefverb/command.go:52']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/flows/retro.md:
+    sha256: 03f3cdf5454e917b2ceace8eabf5b512a26baf0a61fd42fb06b3c18a39f42199
+    lines: 249
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/claude-code/skills/retro/judgment.md:7', 'internal/prompt/prompt.go:34', 'internal/verbs/asset/command.go:36', 'internal/verbs/retroverb/command.go:39', 'internal/verbs/retroverb/human.go:86', 'internal/verbs/retroverb/retroverb.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/flows/wake.md:
+    sha256: 612943b0f825f07316b2188c97cada318f11bfee017c6ac1a645de0bc40bfb78
+    lines: 121
+    kind: cited
+    cited_by: ['assets/assets.go:14']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/brief-system.md:
+    sha256: 04bf1d3d651c50e518f9bfc9fbf624a19ecdda9760b1b23784a1c1f73868bbef
+    lines: 37
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/brief.md:33', 'internal/prompt/prompt.go:41', 'internal/retrocache/retrocache.go:92', 'internal/verbs/briefverb/briefverb.go:90']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/brief-user.md:
+    sha256: afcaddcf499e5543582dfe6944f2db8c1703e23ebe5506ea2c66721810de155a
+    lines: 13
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/brief.md:34', 'internal/prompt/prompt.go:41', 'internal/retrocache/retrocache.go:92', 'internal/verbs/briefverb/briefverb.go:69']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-day-digest-system.md:
+    sha256: 2a5896b4a9e97a8219f00c01a3eba008c24bde99eca39c05b70d5f1cb374f98f
+    lines: 25
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:196', 'internal/prompt/prompt.go:48', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-day-digest-user.md:
+    sha256: 6da06165d92e44179305f9e8d2904ffc626a367b525cbde07b1faf76ba363a4e
+    lines: 6
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:197', 'internal/prompt/prompt.go:48', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-rollup-system.md:
+    sha256: 7dd227fb7621b547b7acf507e9cc55c8f7874ad8fa99092f359552aed60ac647
+    lines: 32
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:215', 'internal/prompt/prompt.go:52', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-rollup-user.md:
+    sha256: 8aa3a000d1e4479074f02fc4f395080acbf8e913b20cece2fb49ec5b29597958
+    lines: 9
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:216', 'internal/prompt/prompt.go:52', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-summary-system.md:
+    sha256: b89b4c7c8dbaeb7163a72af0a10c2350172f4ebb564eb232816ac572d0a9c68b
+    lines: 34
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:47', 'internal/prompt/prompt.go:44', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/retro-summary-user.md:
+    sha256: a01e5fd3d449cd40ad26148ffcdacc92c7fbb01a4d1ed5104dced5e71e9efa61
+    lines: 13
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/retro.md:48', 'internal/prompt/prompt.go:44', 'internal/retrocache/retrocache.go:92']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/wake-draft-system.md:
+    sha256: ea38fa8b6d2c03ac117fc22ac4646b636fc71ecf3526d8ebcf51753ab7920e15
+    lines: 29
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/wake.md:37', 'internal/prompt/prompt.go:39', 'internal/retrocache/retrocache.go:92', 'internal/verbs/wakeverb/wakeverb.go:190']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  assets/prompts/wake-draft-user.md:
+    sha256: 12049089b67189cb3f574890f6c5c5fb7e9421442a8ea19b861bd49bfe6c9595
+    lines: 12
+    kind: cited
+    cited_by: ['assets/assets.go:14', 'assets/flows/wake.md:38', 'internal/prompt/prompt.go:39', 'internal/retrocache/retrocache.go:92', 'internal/verbs/asset/command.go:35', 'internal/verbs/wakeverb/wakeverb.go:128']
+    disposition: stay
+    note: runtime asset that assets.go embeds
+  docs/README.md:
+    sha256: 37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
+    lines: 40
+    kind: lds-page
+  docs/amp-source/decisions.md:
+    sha256: ddb1dc08a9d2b6cf29915c99f210fb0662b14e84d307dd0bc1fae9b55447db27
+    lines: 199
+    kind: cited
+    cited_by: ['README.md:144']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/analyze-transcript-view/decisions.md:
+    sha256: 6f196f02aaa949a4fe400103413916cd10580ab885463f4bbadbd1f1d2fed8e2
+    lines: 226
+    kind: cited
+    cited_by: ['README.md:144']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/analyze-verb/decisions.md:
+    sha256: 5b2b323461907b4fb636bf6e0572b11731d1f53a9ca4878577cad1eec4e5b46e
+    lines: 164
+    kind: cited
+    cited_by: ['README.md:144', 'engineering/decisions/0013-shapes-one-flow-two-forms.md:96']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/devin-source/decisions.md:
+    sha256: 78ada784c4c845490c6c7615e87e14a5c661206f33f3309dac4f535725ff359b
+    lines: 208
+    kind: cited
+    cited_by: ['README.md:144', 'internal/source/devin/devin.go:17']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/llm-progress/decisions.md:
+    sha256: 4e65a991fe8980207fb8a971528800fbebe44fd9c39b9e8285b59063f4665fa8
+    lines: 216
+    kind: cited
+    cited_by: ['README.md:144']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/llm-retry/decisions.md:
+    sha256: 25990c5ba3a5cbfbf3d903b4d951ce4bd21535720ade6a4d40d68b7a69a2956a
+    lines: 120
+    kind: cited
+    cited_by: ['README.md:144', 'engineering/decisions/0015-one-openai-compatible-endpoint.md:73']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/llm-streaming/decisions.md:
+    sha256: a3713ba22ba775703da97e0ec26b479e0c2439a5c2d7aff2cc8da0683a145e5b
+    lines: 158
+    kind: cited
+    cited_by: ['README.md:144', 'engineering/decisions/0015-one-openai-compatible-endpoint.md:61']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/pi-source/decisions.md:
+    sha256: c43100cb7482f1ef605e673ad774a4648cac57eea7c6ac4228c8f5e824fde562
+    lines: 1384
+    kind: cited
+    cited_by: ['README.md:144', 'internal/source/pi/pi.go:4']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/release.md:
+    sha256: 06e2708ff8963279c9db79dae80b520b91388347af4b43eeda807166ec458375
+    lines: 300
+    kind: cited
+    cited_by: ['README.md:27', 'README.md:133']
+    disposition: shape
+    note: release facts and the installer; second shape route
+  docs/remotekey-adoption/decisions.md:
+    sha256: cf79c0cef2b0cc639a535334d934b3ff00ec7bd24a41222f579e242d8cfca481
+    lines: 131
+    kind: cited
+    cited_by: ['README.md:144', 'engineering/decisions/0007-port-and-diverge.md:76', 'engineering/decisions/0008-identity-key-and-name.md:79']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/source-capture-policy/decisions.md:
+    sha256: c26fd14a0dc083569033bc92a2686094c4a2b5f40c40e58034af364993053707
+    lines: 115
+    kind: cited
+    cited_by: ['README.md:144']
+    disposition: shape
+    note: Matter decision log; second shape route
+  docs/window-overrides/decisions.md:
+    sha256: 8654bd2f3823acde8eeffc5cd6f205a662b0090fcd0b4a4a1dc0c979870c15eb
+    lines: 66
+    kind: cited
+    cited_by: ['README.md:144', 'engineering/decisions/0014-shape-document-verbs.md:89']
+    disposition: shape
+    note: Matter decision log; second shape route
+  engineering/README.md:
+    sha256: c7005bbe2cd69aa074caa3c78267bfa533b89037c3079a88e631e1f130e7caa9
+    lines: 30
+    kind: lds-page
+    cited_by: ['README.md:138']
+  engineering/architecture/README.md:
+    sha256: 2bca4f733e7bcc8f36a11527fd02fab795f9443a232c54dbfae42886e9b8ac5f
+    lines: 11
+    kind: lds-page
+  engineering/architecture/journal-store.md:
+    sha256: 7144b1fa0675dbf402d9d25c5f72773c061a1cd8ad199bdae4d045a2907b586b
+    lines: 76
+    kind: lds-page
+    cited_by: ['internal/journal/journal.go:3', 'internal/journal/paths.go:74', 'internal/journal/records.go:21', 'internal/journal/records.go:161', 'internal/journal/records_test.go:12', 'internal/journal/records_test.go:25', 'internal/journal/records_test.go:257', 'internal/journal/seal_test.go:186', 'internal/journal/stage.go:17', 'internal/journal/store.go:12', 'internal/journal/store.go:17', 'internal/journal/store.go:21', 'internal/journal/store.go:117']
+  engineering/architecture/sources.md:
+    sha256: 3e7aad8ee19c27499b59aba01818cfd98f4abc2731deefae568ac5a57b593d64
+    lines: 130
+    kind: lds-page
+    cited_by: ['internal/journal/breadcrumbs.go:106', 'internal/journal/journal.go:26', 'internal/journal/walk.go:84', 'internal/source/registry/registry.go:24', 'internal/source/source.go:1', 'internal/verbs/brief/brief.go:365', 'internal/verbs/retro/retro.go:36', 'internal/verbs/sessions/sessions_test.go:145', 'internal/verbs/wake/wake.go:85', 'internal/verbs/wake/wake_test.go:196']
+  engineering/decisions/0001-the-tree-is-the-log.md:
+    sha256: ebe2976be584f34b850821a82d1daa0afc862f97a0e06c5d5beb4cb52455bbdb
+    lines: 45
+    kind: lds-page
+  engineering/decisions/0002-one-writer-per-file.md:
+    sha256: b99d5482f806030d2d2ca4d60c50e104c00adccd7bedf5acac8602d2e9f7247f
+    lines: 72
+    kind: lds-page
+  engineering/decisions/0003-journal-default-location.md:
+    sha256: 226bc7198aa7db07bcd5bdf0c1cecfcbb6cf62e46dc3287ace882523f06265be
+    lines: 53
+    kind: lds-page
+  engineering/decisions/0004-defer-the-cache.md:
+    sha256: 05e55852f1b845e612dcdba0886d3a34231fa86b62bbe762a95f24c95edad889
+    lines: 55
+    kind: lds-page
+    cited_by: ['internal/retrocache/retrocache.go:27', 'internal/retrocache/retrocache.go:40', 'internal/retrocache/retrocache.go:210', 'internal/retrocache/retrocache.go:229', 'internal/retrocache/retrocache_test.go:86']
+  engineering/decisions/0005-store-bytes-not-semantics.md:
+    sha256: 0a280de36191586d40efd7706d631d413be40499a1f759747255c231dad0da00
+    lines: 47
+    kind: lds-page
+  engineering/decisions/0006-session-identity.md:
+    sha256: f277b6651cb1461f11eac90d684caddfadc5f1d1f632b090b0068e3281d10331
+    lines: 42
+    kind: lds-page
+  engineering/decisions/0007-port-and-diverge.md:
+    sha256: 60773967ca1171ae0077db0ecd97e83653f8ad17bb84dfbc26f827df1aa8e9f9
+    lines: 76
+    kind: lds-page
+  engineering/decisions/0008-identity-key-and-name.md:
+    sha256: 40b4ec865b6e058acff973484553d03ae44049f9bad8be6ceb16e452abf9573a
+    lines: 79
+    kind: lds-page
+  engineering/decisions/0009-refuse-over-guess.md:
+    sha256: 7808929fcf1fe13e765a2195000884534e5ae4aba9e756089bf7f8914a8c6c99
+    lines: 47
+    kind: lds-page
+  engineering/decisions/0010-worktrees-are-session-facts.md:
+    sha256: 998ae7a316b02ee02b11cf8e557a0cc3401107823c3bc750ea96e9a912fd11b2
+    lines: 62
+    kind: lds-page
+  engineering/decisions/0011-assets-resolve-live.md:
+    sha256: fac18c23829b02f5cf896b68ae4fcbf44c6805a5324a30240a94d2e87867a82c
+    lines: 61
+    kind: lds-page
+  engineering/decisions/0012-plumbing-namespace.md:
+    sha256: 8afb0cec95217a8eebc1feccaf4e073694a2f102c4cca561ab23c96821baa028
+    lines: 112
+    kind: lds-page
+  engineering/decisions/0013-shapes-one-flow-two-forms.md:
+    sha256: 6a740aa42e0535a2227eb197a4499cbffb130bf9c8dbab4dfa0f105606a640e1
+    lines: 96
+    kind: lds-page
+  engineering/decisions/0014-shape-document-verbs.md:
+    sha256: e21b85a12c95b63cf4a42b38162de61cc5f0dc23eb5adf609d0a39d17bc1e0ac
+    lines: 89
+    kind: lds-page
+  engineering/decisions/0015-one-openai-compatible-endpoint.md:
+    sha256: 430e89264c1ba08528786a93f7c684c4b1864e14e65766bb6e231b48339049d2
+    lines: 73
+    kind: lds-page
+  engineering/decisions/README.md:
+    sha256: 14ab4e1ec51f2b31a9b042c996ad73383722090f81183a77fd204c325c79ac4d
+    lines: 23
+    kind: lds-page
+  engineering/implementation/README.md:
+    sha256: 8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+    lines: 9
+    kind: lds-page
+  engineering/product/README.md:
+    sha256: 7c011d136def97de34f080fc20bec7a46f88220169b9cdaf0374c7231b05e79b
+    lines: 11
+    kind: lds-page
+  engineering/product/glossary.md:
+    sha256: 67132cba3ff41a6cdca28418948d3606e9b13d9a4645175e15bdfafe79eec761
+    lines: 49
+    kind: lds-page
+    cited_by: ['internal/journal/journal.go:4']
+  engineering/product/scope.md:
+    sha256: 7382d09564731e2712397b85584cbbd658735645c6a9b04a11f343ce15ac9a90
+    lines: 48
+    kind: lds-page
+    cited_by: ['internal/entry/entry.go:51', 'internal/source/registry/registry.go:29']
+  engineering/product/vision.md:
+    sha256: 687d38705dbd2e790e3c1c1f6b638f61b5c007ebcf0d4cd3d7be42d0f68c698e
+    lines: 24
+    kind: lds-page
+  engineering/reference/README.md:
+    sha256: 98ae4025e9a1e3ef68be36c5d2a64a1f5bebd6ef14957bf74b7dccd7b3ce099f
+    lines: 12
+    kind: lds-page
+  engineering/reference/cli.md:
+    sha256: db1da55f7cb187345333bc6c90e7663ee86c654e4344b7b139644d8c7e065299
+    lines: 156
+    kind: lds-page
+  engineering/reference/configuration.md:
+    sha256: 6125021ecbcd8725f3836db61b814dbdfd099816a091627c1fd5ec2d85de29f6
+    lines: 207
+    kind: lds-page
+  engineering/reference/former-ids.md:
+    sha256: 86a834aeae95eadfd96511a8f5f02a4d13b0819cfd83e37656957e9f746b4d42
+    lines: 72
+    kind: lds-page
+    cited_by: ['README.md:142']
+  engineering/reference/harness-storage.md:
+    sha256: 7c91f90f8df05ccc553c4e6c072e58584df674a169a8f86674bcea30bfe3619b
+    lines: 17
+    kind: lds-page
+  engineering/specs/README.md:
+    sha256: 2698d6d488724a46b6a6b2d93122ba8edd0ec23b10e856561171e4d7c34d38f0
+    lines: 20
+    kind: lds-page
+  engineering/specs/asset-verb.md:
+    sha256: 4df273dbf88e5b5b9f9d0f6e646030a21163ca9e0f6dfbd2d7be8766a0fbe3ab
+    lines: 76
+    kind: lds-page
+  engineering/specs/breadcrumbs.md:
+    sha256: 283f4ead88f300ef2d25d6110bccbd34596f9d71383cb2d781d3af360c8850ce
+    lines: 54
+    kind: lds-page
+    cited_by: ['internal/journal/breadcrumbs.go:37', 'internal/journal/breadcrumbs.go:96', 'internal/journal/records.go:10', 'internal/journal/records.go:12', 'internal/journal/records.go:295']
+  engineering/specs/capture.md:
+    sha256: 1a8ca509a8bd467b17448ba726b2d267d2f3ceae54087edcd0a7229b0ae411f5
+    lines: 172
+    kind: lds-page
+    cited_by: ['internal/journal/journaltest/journaltest.go:166', 'internal/journal/paths.go:36', 'internal/journal/records.go:63', 'internal/journal/records.go:65', 'internal/verbs/retro/retro.go:20', 'internal/verbs/sessions/command.go:217', 'internal/verbs/sessions/command.go:269', 'internal/verbs/stats/stats.go:13', 'internal/verbs/wake/wake.go:16']
+  engineering/specs/claude-code-projection.md:
+    sha256: bc17b009dd397cce093c801321fe208a72a2787fdf0ffc8c272aa38199148619
+    lines: 110
+    kind: lds-page
+  engineering/specs/curation.md:
+    sha256: 193882b27ba0f2a43c8504465b049952cf7efd658c782fcd4619fabd5d95daa6
+    lines: 151
+    kind: lds-page
+    cited_by: ['internal/cli/e2e_test.go:4401', 'internal/entry/entry.go:1', 'internal/entry/entry.go:25', 'internal/entry/entry.go:42', 'internal/entry/entry.go:83', 'internal/journal/journal.go:10', 'internal/journal/journaltest/journaltest.go:105', 'internal/journal/journaltest/journaltest.go:183', 'internal/journal/paths.go:53', 'internal/journal/paths.go:59', 'internal/journal/records.go:140', 'internal/journal/records.go:167', 'internal/journal/records.go:168', 'internal/journal/records.go:182', 'internal/journal/records.go:198', 'internal/journal/records.go:204', 'internal/journal/records.go:220', 'internal/journal/records_test.go:303', 'internal/journal/store.go:77', 'internal/journal/walk.go:35']
+    cited_more: 8
+  engineering/specs/doctor.md:
+    sha256: 24df7a9535a61c92fa36301d34b55be2d4e79bbd8c1a5e58cc15f0ab3ede7e40
+    lines: 114
+    kind: lds-page
+  engineering/specs/locators.md:
+    sha256: c1fbe554c286f3e295bdd05b2edb473dda3ce8cf459b9072376f70f4e1620888
+    lines: 65
+    kind: lds-page
+  engineering/specs/output-and-exit.md:
+    sha256: 0297792e44e23d7e49bd6207a6ffe8fea116cb6235191ed8bd5dc48eb37f2923
+    lines: 152
+    kind: lds-page
+  engineering/specs/query-verbs.md:
+    sha256: 27b88ba510f6b7dafe48314ee969d6da93cee674d2d29049ac90655d133d4203
+    lines: 178
+    kind: lds-page
+  engineering/specs/registry.md:
+    sha256: 059f2ffdb63f69491164086b79f941c728af9c573a9d034d744e110a8aa67e59
+    lines: 173
+    kind: lds-page
+    cited_by: ['internal/journal/paths.go:134', 'internal/journal/records.go:240', 'internal/journal/records.go:264', 'internal/journal/records.go:273', 'internal/journal/store.go:103', 'internal/verbs/show/command.go:325']
+  engineering/specs/shapes.md:
+    sha256: 0dabd422e6097ecd8ba3a2d1de90bd7d6c82217a52d266052ad53885bdb166e9
+    lines: 151
+    kind: lds-page
+  engineering/specs/source-constraints.md:
+    sha256: 2f7c9758068780374fa03533e4ac2a80be796b8724b1d56e5139cabc758930e7
+    lines: 43
+    kind: lds-page
+  internal/harness/claudecode/testdata/golden/skillmd/brief.SKILL.md:
+    sha256: c584b62cecc3e99bcdf98ec782761e4759f3154efd52534649f80e1db7f82b26
+    lines: 44
+    kind: fixture
+  internal/harness/claudecode/testdata/golden/skillmd/retro.SKILL.md:
+    sha256: a6961c5458ec8e0ce3af5ed650e155870ea814577ae137540a8ac4a20444adc1
+    lines: 47
+    kind: fixture
+  internal/harness/claudecode/testdata/golden/skillmd/wake.SKILL.md:
+    sha256: 5f39afed150580d99231df12d52c1bbacaaba6c3637ebb0fe61741bf2f27c579
+    lines: 44
+    kind: fixture
+  internal/source/amp/testdata/README.md:
+    sha256: 7c4c7ba459fd5c2d0a93b62933955b11bbea1c218b8bbb1affbfe8b331548d7b
+    lines: 115
+    kind: fixture
+  internal/source/claude/testdata/README.md:
+    sha256: 60ca6f14191a9f528a0a6893090b3e65bb14da1dc815174692b181c7d6813053
+    lines: 28
+    kind: fixture
+  internal/source/devin/testdata/README.md:
+    sha256: f4648a810ca719f77556155e2c4860e953c03e3b2983c166dcd76c8546bf41e4
+    lines: 62
+    kind: fixture
+  internal/source/pi/testdata/README.md:
+    sha256: 869829da06c769f133c3257f6bd34df7d789b8b8fe084b064ead090741a00df9
+    lines: 199
+    kind: fixture

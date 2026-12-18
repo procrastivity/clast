@@ -13,7 +13,7 @@ import (
 	"github.com/procrastivity/clast/internal/query"
 )
 
-// unprojectedKey groups every session with no frozen project (MODEL §4: a
+// unprojectedKey groups every session with no frozen project (engineering/specs/capture.md: a
 // captured session need not belong to one) into one bucket, keyed
 // distinctly from any real slug — mirrors stats' own convention (SURFACE
 // V21) rather than inventing a second one.
@@ -35,7 +35,7 @@ type Row struct {
 // M7 — its transcript grew since curation), restricted to since's recent
 // window (nil = no restriction, the "all" case) — one journal.Walk. A
 // curated-but-fresh or dismissed session never appears; wake offers
-// re-curation, it does not revoke an entry (MODEL §2).
+// re-curation, it does not revoke an entry (engineering/specs/curation.md).
 //
 // Order is a plumbing fact this verb owns (SURFACE V7's disposition
 // table, "skill-only per-project ordering"): project-grouped, the
@@ -82,7 +82,7 @@ type group struct {
 
 // buildRows groups selected by project (groupByProject), then reads each
 // stale curated row's entry title — tolerant of a torn entry.md, exactly
-// sessions.Run's own read posture (MODEL §7: `doctor` reports journal
+// sessions.Run's own read posture (engineering/architecture/sources.md: `doctor` reports journal
 // health, not a listing; a failed read drops the title, not the row).
 func buildRows(root string, selected []journal.WalkItem, cutoff journal.Cutoff) []Row {
 	groups := groupByProject(selected)

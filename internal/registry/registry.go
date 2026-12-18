@@ -1,7 +1,7 @@
 // Package registry is clast's pure identity core: stored remote-key
 // comparison, the clone-label ladder, git common-dir/worktree helpers, and
 // the monotonic ULID generator that mints every Project and Clone id
-// (MODEL.md M15-M17). It does no file I/O of its own — no
+// (ADRs 0008-0010 in engineering/decisions/). It does no file I/O of its own — no
 // projects/*.json reads or writes, that stays internal/journal's job — and
 // no resolution or verb logic (locating "the current clone" from a
 // directory is a later step, built on top of this package).

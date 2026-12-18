@@ -193,7 +193,7 @@ func TestRun_SinceWindowRestricts(t *testing.T) {
 }
 
 // TestRun_TornEntryMD_ListsRowWithoutTitle mirrors sessions' own tolerant
-// read posture (MODEL §7): a stale curated session whose entry.md fails
+// read posture (engineering/architecture/sources.md): a stale curated session whose entry.md fails
 // to parse still lists, just without a title.
 func TestRun_TornEntryMD_ListsRowWithoutTitle(t *testing.T) {
 	fx := journaltest.New(t)

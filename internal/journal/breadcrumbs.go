@@ -34,7 +34,7 @@ func Hostname() (string, error) {
 // AppendBreadcrumb appends one breadcrumb line to this machine's file,
 // breadcrumbs/YYYY-MM-DD.<machine>.jsonl. The file date is b.At's own
 // local calendar date, not an independent clock read: for the only real
-// writer At IS write time, so MODEL §4's "local calendar date at write
+// writer At IS write time, so engineering/specs/breadcrumbs.md's "local calendar date at write
 // time" still holds, and deriving the file date from At — rather than
 // reading the clock again — is what makes ReadBreadcrumbsForDay's
 // day/day+1 file window unbreakable: the file a crumb lands in and the
@@ -92,8 +92,8 @@ func AppendBreadcrumbAs(root, machine string, b Breadcrumb) error {
 // BreadcrumbEntry is one breadcrumb as read back, together with the
 // machine its filename attributes it to. Machine is parsed from the
 // filename (YYYY-MM-DD.<machine>.jsonl), never stored in the line itself
-// — a judgment call for this step: the line shape stays exactly the MODEL
-// §4 example, and provenance rides along on the wrapper instead.
+// — a judgment call for this step: the line shape stays exactly the
+// engineering/specs/breadcrumbs.md example, and provenance rides along on the wrapper instead.
 type BreadcrumbEntry struct {
 	Breadcrumb
 	Machine string
@@ -103,7 +103,7 @@ type BreadcrumbEntry struct {
 // to skip and count rather than fail on: one JSONL breadcrumb line, or
 // (walk.go) one session directory. One shared type rather than a bespoke
 // one per source, so every tolerant read in this package (store brief,
-// MODEL §7's "tolerant of what it doesn't own" spirit) reports the same
+// engineering/architecture/sources.md's "tolerant of what it doesn't own" spirit) reports the same
 // shape. Line is 0 when the diagnostic isn't line-scoped.
 type Diagnostic struct {
 	Path string

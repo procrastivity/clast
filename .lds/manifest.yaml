@@ -1,0 +1,116 @@
+version: 1
+files:
+  - path: docs/README.md
+    asset: templates/readme-user.md
+    source: embedded
+    template: sha256:0969ec04101bb80cb1b8a45de72e39c737be8b5c71baa85f5941b1a9a9ad08fc
+    vars:
+      engineering: ../engineering/
+      explanation: No pages yet.
+      getting_started: No pages yet.
+      guides: No pages yet.
+      other: ""
+      reference: No pages yet.
+      stay: ""
+    rendered: sha256:37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
+  - path: engineering/README.md
+    asset: templates/readme-engineering.md
+    source: embedded
+    template: sha256:633311bf328104e646bc0eb3ac033dfff4668594d09f59bd1bcd33f900991dff
+    vars:
+      authority_order: |-
+        1. Decisions: the accepted ADRs. To change one, write a new ADR that
+           supersedes it.
+        2. Product
+        3. Architecture
+        4. Specs
+        5. Reference
+        6. Implementation
+        7. The user track, below all of engineering. It is a view of these
+           documents, so in a conflict the user page is wrong.
+      layers: |-
+        - [Decisions](decisions/)
+        - [Product](product/)
+        - [Architecture](architecture/)
+        - [Specs](specs/)
+        - [Reference](reference/)
+        - [Implementation](implementation/)
+    rendered: sha256:c7005bbe2cd69aa074caa3c78267bfa533b89037c3079a88e631e1f130e7caa9
+  - path: engineering/architecture/README.md
+    asset: templates/readme-architecture.md
+    source: embedded
+    template: sha256:3dff1d44a8dbcb62da5e610379ba76e4ae868e3bd4ca20887d0ec198b5e9af9d
+    vars:
+      index: |-
+        - [The journal store](journal-store.md)
+        - [Session sources](sources.md)
+    rendered: sha256:2bca4f733e7bcc8f36a11527fd02fab795f9443a232c54dbfae42886e9b8ac5f
+  - path: engineering/decisions/README.md
+    asset: templates/readme-decisions.md
+    source: embedded
+    template: sha256:873d4c54ac67f07317a6e2e94e9de5fcda54c4b2f4e204a09eddeb09dfd071d3
+    vars:
+      index: |-
+        - [ADR-0001: The tree is the log](0001-the-tree-is-the-log.md)
+        - [ADR-0002: One writer per file](0002-one-writer-per-file.md)
+        - [ADR-0003: The journal has its own default location](0003-journal-default-location.md)
+        - [ADR-0004: Defer the cache, and keep every query fact in JSON](0004-defer-the-cache.md)
+        - [ADR-0005: The journal stores a harness's bytes, not its semantics](0005-store-bytes-not-semantics.md)
+        - [ADR-0006: A session is its harness and native id](0006-session-identity.md)
+        - [ADR-0007: Port and diverge from prior art](0007-port-and-diverge.md)
+        - [ADR-0008: Identity, key and name are three things](0008-identity-key-and-name.md)
+        - [ADR-0009: The label ladder, and refuse over guess](0009-refuse-over-guess.md)
+        - [ADR-0010: Worktrees are session facts, not registry rows](0010-worktrees-are-session-facts.md)
+        - [ADR-0011: Assets resolve live through a verb](0011-assets-resolve-live.md)
+        - [ADR-0012: One binary, and a plumbing namespace for the audience boundary](0012-plumbing-namespace.md)
+        - [ADR-0013: A shape is one flow with two delivery forms](0013-shapes-one-flow-two-forms.md)
+        - [ADR-0014: Every shape has a same-named plumbing document verb](0014-shape-document-verbs.md)
+        - [ADR-0015: One OpenAI-compatible endpoint](0015-one-openai-compatible-endpoint.md)
+    rendered: sha256:14ab4e1ec51f2b31a9b042c996ad73383722090f81183a77fd204c325c79ac4d
+  - path: engineering/implementation/README.md
+    asset: templates/readme-implementation.md
+    source: embedded
+    template: sha256:7c653a9fe32a865b2bb09c15bb1456d3d126c79363db5f7d7ae0dd94fe1af1df
+    vars:
+      index: No pages yet.
+    rendered: sha256:8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+  - path: engineering/product/README.md
+    asset: templates/readme-product.md
+    source: embedded
+    template: sha256:7c929b09e256692f06ecce2edfb3409eb5dab53c9b5b58e7672cdc03ae6b457a
+    vars:
+      index: |-
+        - [Glossary](glossary.md)
+        - [Scope and non-goals](scope.md)
+        - [clast vision](vision.md)
+    rendered: sha256:7c011d136def97de34f080fc20bec7a46f88220169b9cdaf0374c7231b05e79b
+  - path: engineering/reference/README.md
+    asset: templates/readme-reference.md
+    source: embedded
+    template: sha256:0e51932cbaa81dcae20424748e9eeed262ef80858df5ec032ac67f258f9bc652
+    vars:
+      index: |-
+        - [clast CLI](cli.md)
+        - [clast configuration](configuration.md)
+        - [Former IDs](former-ids.md)
+        - [Harness storage map](harness-storage.md)
+    rendered: sha256:98ae4025e9a1e3ef68be36c5d2a64a1f5bebd6ef14957bf74b7dccd7b3ce099f
+  - path: engineering/specs/README.md
+    asset: templates/readme-specs.md
+    source: embedded
+    template: sha256:f0cbb7a2cfaff1b493b0111843cd7c54efadeea961f87b2240016780cbde9797
+    vars:
+      index: |-
+        - [The asset verb](asset-verb.md)
+        - [Breadcrumbs](breadcrumbs.md)
+        - [Capture](capture.md)
+        - [The claude-code projection](claude-code-projection.md)
+        - [Curation](curation.md)
+        - [Doctor](doctor.md)
+        - [Locators and day grammar](locators.md)
+        - [Output and exit codes](output-and-exit.md)
+        - [Query verbs](query-verbs.md)
+        - [The project registry](registry.md)
+        - [The wake, brief and retro shapes](shapes.md)
+        - [Constraints every source obeys](source-constraints.md)
+    rendered: sha256:2698d6d488724a46b6a6b2d93122ba8edd0ec23b10e856561171e4d7c34d38f0

@@ -82,13 +82,13 @@ func ValidateHarness(harness string) error {
 }
 
 // validStates lists --state's closed vocabulary, in the order ParseStates
-// reports them in an error (MODEL §2's own state names).
+// reports them in an error (engineering/specs/curation.md's own state names).
 var validStates = []journal.CurationState{journal.StateCaptured, journal.StateCurated, journal.StateDismissed}
 
 // ParseStates validates and converts --state's repeated raw values into
 // Filter.States. An empty values slice returns (nil, nil) — no
-// restriction, Filter's own zero-value posture. Any value outside MODEL
-// §2's three states is validation.unknown-state, naming the value and the
+// restriction, Filter's own zero-value posture. Any value outside
+// engineering/specs/curation.md's three states is validation.unknown-state, naming the value and the
 // closed set.
 func ParseStates(values []string) ([]journal.CurationState, error) {
 	if len(values) == 0 {

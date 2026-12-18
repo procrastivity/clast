@@ -135,8 +135,10 @@ release, never committed.
 
 ## Design of record
 
-The design of record lives in a sidecar planning repo
-(`clast-reboot`): MODEL.md holds the concepts and store layout;
-SURFACE.md holds the verb surface and projection. Decisions are cited
-from code as M-numbers and V-numbers. What building each Matter forced
-lands in `docs/<matter>/decisions.md` here.
+The design of record lives in [engineering/](engineering/README.md):
+decisions (ADRs), product, architecture, specs and reference pages,
+kept with [lds](https://github.com/procrastivity/lds). Code comments
+cite older ids (M-, V-, S- and D-numbers);
+[former-ids](engineering/reference/former-ids.md) maps each one to the
+page that now holds it. What building each Matter forced lands in
+`docs/<matter>/decisions.md` here.

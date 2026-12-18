@@ -142,8 +142,8 @@ The generated plumbing verb table lists `clast plumbing …` verbs only. So
 `skilltable_test` lists `analyze` in `nonPlumbingVerbs`: its kind is Plumbing,
 but it is a top-level verb.
 
-The SURFACE V-entry lands in `clast-reboot`. That step is Beau's. This repo
-does not hold it.
+The CLI reference lists the verb:
+[engineering/reference/cli.md](../../engineering/reference/cli.md).
 
 ## The prototype is retired
 

@@ -32,14 +32,14 @@ type WalkItem struct {
 	// CurationPresent is false.
 	Curation Curation
 	// CurationPresent reports whether curation.json exists at all — the
-	// MODEL §2 fact State derives its `captured` case from.
+	// engineering/specs/curation.md fact State derives its `captured` case from.
 	CurationPresent bool
 	// EntryExists reports whether entry.md exists. Only a stat: the M9
 	// boundary means Walk never opens or parses it.
 	EntryExists bool
 }
 
-// State returns this item's curation state per MODEL §2: StateCaptured
+// State returns this item's curation state per engineering/specs/curation.md: StateCaptured
 // when curation.json doesn't exist, else whatever state curation.json
 // recorded.
 func (w WalkItem) State() CurationState {
@@ -81,7 +81,7 @@ func (w WalkItem) Stale() bool {
 // <harness>-<native-id> (no interior dash), a session directory whose
 // session.json (or curation.json) is missing or malformed, or one whose
 // session.json identity doesn't reproduce the directory name is skipped
-// and counted in diags rather than failing the walk — MODEL §7's
+// and counted in diags rather than failing the walk — engineering/architecture/sources.md's
 // "tolerant of what it doesn't own" posture, extended here to the tree's
 // own shape. The directory name's dash split is only ever a pre-read
 // shape gate (M11): session.json's own Harness/SessionID fields are

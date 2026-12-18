@@ -362,7 +362,7 @@ func gatherBreadcrumbs(root string, day journal.Day, cutoff journal.Cutoff, slug
 
 // gatherSessions returns today's sessions scoped to slug, every curation
 // state, newest-first — the same tolerant title read sessions.Run/
-// wake.Run use (drop the title, keep the row, MODEL §7): this is a
+// wake.Run use (drop the title, keep the row, engineering/architecture/sources.md): this is a
 // listing of activity, not gathered content, so there is no reason to
 // diverge from their posture the way gatherEntries deliberately does.
 func gatherSessions(root string, items []journal.WalkItem, slug string, day journal.Day, cutoff journal.Cutoff) []SessionRow {

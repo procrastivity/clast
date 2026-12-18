@@ -1,12 +1,13 @@
 // Package journal owns the durable store: layout, record formats, atomic
 // writes, day-bucket math, the tree walk, and session-locator resolution
-// (MODEL.md §1-§6; the name follows §1 vocabulary — the Journal is the
+// (engineering/architecture/journal-store.md; the name follows the glossary in
+// engineering/product/glossary.md — the Journal is the
 // durable store, "store" stays a design-doc word). No code outside this
 // package touches journal paths.
 //
 // This file resolves the journal root (Root) and, in store.go, its
 // journal.json marker (EnsureRoot/ReadMarker). records.go types every
-// MODEL §4 document (Session, Curation, Project, ClonesFile, Breadcrumb);
+// engineering/specs/curation.md document (Session, Curation, Project, ClonesFile, Breadcrumb);
 // paths.go names where each one lives on disk. breadcrumbs.go adds the
 // one line-appended exception to whole-document writes
 // (AppendBreadcrumb/ReadBreadcrumbs, M5). day.go parses day_cutoff and
@@ -22,7 +23,7 @@
 //
 // One posture holds across every read in the package: a missing document
 // returns empty, never an error; a malformed one is a counted
-// Diagnostic, never fatal (MODEL §7's tolerance, applied to this
+// Diagnostic, never fatal (engineering/architecture/sources.md's tolerance, applied to this
 // package's own tree). And one boundary holds across every write and
 // read: this package never opens the transcript copy or parses entry.md's
 // body (M9) — every fact a query needs already lives in the small JSON

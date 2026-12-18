@@ -2,8 +2,9 @@
 
 This file records the calls that building the shared capture policy forced.
 The wip Matter `source-capture-policy` (Linear BDS-261) set the intent. The
-owner decisions of 2026-10-08 (P1–P6) settled the contract in the clast-reboot
-sidecar — MODEL.md §7 (M12, M13) and §9, SURFACE.md V13/V30/V31/V34/V35 — and
+owner decisions of 2026-10-08 (P1–P6) settled the contract — M12, M13, V13, V30, V31, V34 and V35, now in
+[engineering/architecture/sources.md](../../engineering/architecture/sources.md)
+and [engineering/specs/capture.md](../../engineering/specs/capture.md) — and
 this file records what landing it in code decided.
 
 Status: all five Steps are complete. The compatibility matrix for claude

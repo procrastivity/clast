@@ -29,7 +29,7 @@ type Result struct {
 // state (V14): from captured it curates, from curated it re-curates (the
 // stale flow lands a fresh transcript_at_curation, per M7), from
 // dismissed it revives straight to curated, replacing the dismissal in
-// one write with no undismiss ceremony (the M-§2 diagram draws this edge
+// one write with no undismiss ceremony (the engineering/specs/curation.md diagram draws this edge
 // directly; state-verbs step 03 settles it need not branch on prior
 // state at all — WriteCuration always overwrites whole).
 //

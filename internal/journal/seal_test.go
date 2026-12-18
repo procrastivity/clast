@@ -182,8 +182,8 @@ func buildSealFixture(t *testing.T) sealFixture {
 	}
 }
 
-// TestSeal_DocumentsRoundTrip is the seal sweep's first leg: every MODEL
-// §4 document the fixture authored round-trips, with the same key-set
+// TestSeal_DocumentsRoundTrip is the seal sweep's first leg: every
+// engineering/architecture/journal-store.md document the fixture authored round-trips, with the same key-set
 // discipline step-02 established for a single document, now exercised
 // across every document kind at once.
 func TestSeal_DocumentsRoundTrip(t *testing.T) {

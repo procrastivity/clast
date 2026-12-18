@@ -10,7 +10,7 @@ import (
 )
 
 // unprojectedKey is ByProject's key for a session with no frozen project
-// (MODEL §4: a captured session need not belong to one) — deliberately
+// (engineering/specs/capture.md: a captured session need not belong to one) — deliberately
 // not "" so it prints as a real row rather than a blank one.
 const unprojectedKey = "-"
 

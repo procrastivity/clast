@@ -100,8 +100,8 @@ func writeJSON(streams *iostreams.Streams, st Stats) error {
 }
 
 // writeHuman emits one section per axis, each row sorted by key for
-// deterministic output. No byte promise; layout is this build's own call
-// (HANDOFF §8 remainder).
+// deterministic output. No byte promise for human output; layout is this
+// build's own call.
 func writeHuman(streams *iostreams.Streams, st Stats) error {
 	if _, err := fmt.Fprintf(streams.Out, "sessions: %d\n", st.Total); err != nil {
 		return err

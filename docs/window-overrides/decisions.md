@@ -10,8 +10,10 @@ wanted a runtime say over two default windows that SURFACE fixed:
   `--since`. So the owner had to set `since: -360d` in the config file to
   curate old sessions with `clast wake --auto`.
 
-This Matter reverses both decisions in part. The SURFACE.md amendments
-belong in `clast-reboot`, and the owner makes them.
+This Matter reverses both decisions in part. ADR-0014 and the shapes spec
+record the change:
+[engineering/decisions/0014-shape-document-verbs.md](../../engineering/decisions/0014-shape-document-verbs.md)
+and [engineering/specs/shapes.md](../../engineering/specs/shapes.md).
 
 ## `retro.default_day` moves retro's default day
 

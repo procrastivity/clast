@@ -8,8 +8,8 @@ other tools carried copies too, and the copies drifted apart. The shared
 module `github.com/procrastivity/remotekey` replaces them.
 
 This Matter changes part of M15: the key was `<host>[:port]/<path>`, and
-now it is `<host>/<path>`. The SURFACE.md amendment belongs in
-`clast-reboot`, and the owner makes it.
+now it is `<host>/<path>`. ADR-0008 records the amendment:
+[engineering/decisions/0008-identity-key-and-name.md](../../engineering/decisions/0008-identity-key-and-name.md).
 
 ## Version: remotekey v0.0.1
 

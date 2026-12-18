@@ -12,15 +12,16 @@ import (
 
 // Ported-and-diverged from wip's internal/tiers/resolve.go and adopt.go
 // (ResolveClone, ResolveRepo, ResolveCurrentClone, CurrentWorktreeName) —
-// see wip's docs/tiers/decisions.md and clast-reboot's MODEL.md M15-M17 for
+// see wip's docs/tiers/decisions.md and clast's ADRs 0008-0010 for
 // the design history. Two divergences, both forced by clast's model rather
 // than a reinterpretation of wip's:
 //
 //   - No store, no AdoptIfPossible. wip resolves against a live SQLite store
 //     and opportunistically adopts a keyless Repo's remote on every
 //     resolution. clast reads a journal snapshot instead (View, loaded via
-//     Load) and remote adoption is explicitly deferred, tier-2 (MODEL M15) —
-//     nothing here writes anything.
+//     Load), and remote adoption is the separate human verb `adopt`, never
+//     a side effect of resolution (MODEL M15) — nothing here writes
+//     anything.
 //   - No Worktree rows. wip births a Worktree row for every linked worktree
 //     it meets; clast never does (M17/S7) — ResolveCurrentClone reports the
 //     worktree name as a plain fact on CurrentClone, nothing is persisted.

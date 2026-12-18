@@ -310,7 +310,7 @@ func stateColumn(item journal.WalkItem) string {
 // (V8: this is a document verb, not a one-line-per-row listing like
 // `sessions`) — a title, a total, then one `##` section per project in
 // Run's own order, each a short list of its sessions in chronological
-// order. No byte promise (HANDOFF §8); layout is this build's own call.
+// order. No byte promise for human output; layout is this build's own call.
 func writeHuman(streams *iostreams.Streams, rows []Row) error {
 	if len(rows) == 0 {
 		_, err := fmt.Fprintln(streams.Out, "# Wake\n\nNothing in the working set.")

@@ -33,7 +33,7 @@ func SessionDir(root, shard string, key SessionKey) string {
 }
 
 // SessionJSONPath is the capture-owned session.json inside a session's
-// directory (MODEL §4).
+// directory (engineering/specs/capture.md).
 func SessionJSONPath(root, shard string, key SessionKey) string {
 	return filepath.Join(SessionDir(root, shard, key), "session.json")
 }
@@ -50,14 +50,13 @@ func SessionJSONPathByDir(root, shard, dirName string) string {
 }
 
 // CurationJSONPath is the curation-owned curation.json inside a session's
-// directory; its absence means the session is still `captured` (MODEL §2,
-// §4).
+// directory; its absence means the session is still `captured` (engineering/specs/curation.md).
 func CurationJSONPath(root, shard string, key SessionKey) string {
 	return filepath.Join(SessionDir(root, shard, key), "curation.json")
 }
 
 // EntryPath is the curated entry.md inside a session's directory,
-// present iff the session is curated (MODEL §4). This package only ever
+// present iff the session is curated (engineering/specs/curation.md). This package only ever
 // names the path — parsing its frontmatter and body is a later step's
 // concern.
 func EntryPath(root, shard string, key SessionKey) string {
@@ -72,7 +71,7 @@ func EntryPath(root, shard string, key SessionKey) string {
 const defaultTranscriptArtifact = "transcript.jsonl"
 
 // TranscriptPath is the capture-owned, harness-native transcript copy
-// inside a session's directory (MODEL §4, M13), resolved from the
+// inside a session's directory (engineering/architecture/journal-store.md, M13), resolved from the
 // artifact name the session's record carries —
 // TranscriptFingerprint.ArtifactName()'s result ("" is the default
 // too). Per the M9 boundary this package never parses it — it is opaque
@@ -132,7 +131,7 @@ func ProjectDir(root, slug string) string {
 }
 
 // ProjectJSONPath is the shared project.json inside a project's directory
-// (MODEL §4, M15).
+// (engineering/specs/registry.md, M15).
 func ProjectJSONPath(root, slug string) string {
 	return filepath.Join(ProjectDir(root, slug), "project.json")
 }

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// mustParseTime parses an RFC3339 timestamp with the fixed offsets MODEL §4
+// mustParseTime parses an RFC3339 timestamp with the fixed offsets engineering/architecture/journal-store.md
 // examples use, failing the test on a bad literal.
 func mustParseTime(t *testing.T, s string) time.Time {
 	t.Helper()
@@ -21,8 +21,8 @@ func mustParseTime(t *testing.T, s string) time.Time {
 }
 
 // keySet unmarshals data (one JSON object) and returns its top-level key
-// set, sorted — used to assert a document's key names against the MODEL
-// §4 examples independent of Go field ordering.
+// set, sorted — used to assert a document's key names against the
+// engineering/architecture/journal-store.md examples independent of Go field ordering.
 func keySet(t *testing.T, data []byte) []string {
 	t.Helper()
 	var m map[string]any
@@ -254,7 +254,7 @@ func TestCuration_RoundTrip_Curated(t *testing.T) {
 		"schema_version", "state", "at", "machine", "reason", "transcript_at_curation",
 	})
 
-	// reason: null must be an explicit key, not an omitted one (MODEL §4
+	// reason: null must be an explicit key, not an omitted one (engineering/architecture/journal-store.md
 	// example shows "reason": null for the curated case).
 	var m map[string]any
 	if err := json.Unmarshal(gotJSON, &m); err != nil {
@@ -300,7 +300,7 @@ func TestCuration_MissingMeansCaptured(t *testing.T) {
 	shard := "2026-09-11"
 
 	// A session can exist (session.json written) with no curation.json at
-	// all — the MODEL §2 default state, `captured`.
+	// all — the engineering/specs/curation.md default state, `captured`.
 	if err := WriteSession(root, shard, key, Session{Harness: "claude", SessionID: "never-curated"}); err != nil {
 		t.Fatalf("WriteSession: %v", err)
 	}
