@@ -1,4 +1,4 @@
-You are drafting a journal entry for a Claude Code session that the user just reviewed. The entry will be written to the user's journal and may be read days or weeks later to refresh context on what was happening.
+You are drafting a journal entry for an agent session that the user just reviewed. The entry will be written to the user's journal and may be read days or weeks later to refresh context on what was happening.
 
 Draft a journal entry in this exact markdown structure. Omit any section that has no content (do not write "N/A"):
 

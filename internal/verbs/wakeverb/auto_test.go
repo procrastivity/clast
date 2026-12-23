@@ -70,7 +70,7 @@ func TestRunAuto_SkipBelowThreshold_JournalUntouched(t *testing.T) {
 	}
 
 	streams, _ := autoStreams()
-	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, 60)
+	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), rows, client, 60)
 	if err != nil {
 		t.Fatalf("RunAuto: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestRunAuto_Accept_WritesEntryAndCuration(t *testing.T) {
 	}
 
 	streams, _ := autoStreams()
-	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, 60)
+	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), rows, client, 60)
 	if err != nil {
 		t.Fatalf("RunAuto: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestRunAuto_StaleSession_OfferedAsRecuration(t *testing.T) {
 	}
 
 	streams, _ := autoStreams()
-	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, 60)
+	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), rows, client, 60)
 	if err != nil {
 		t.Fatalf("RunAuto: %v", err)
 	}
@@ -229,7 +229,7 @@ func TestRunAuto_DraftFailure_PrintsDiagnosticAndCountsSeparately(t *testing.T) 
 	}
 
 	streams, errBuf := autoStreams()
-	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, 60)
+	summary, err := wakeverb.RunAuto(context.Background(), streams, fx.Root(), mustCutoff(t), rows, client, 60)
 	if err != nil {
 		t.Fatalf("RunAuto: %v, want nil (a failed draft is a skip, not a run failure)", err)
 	}
@@ -283,7 +283,7 @@ func TestRunAuto_WithReporter_DiagnosticStillPrints(t *testing.T) {
 		t.Fatalf("wake.Run: %v", err)
 	}
 	streams, errBuf := autoStreams()
-	summary, err := wakeverb.RunAuto(ctx, streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, 60)
+	summary, err := wakeverb.RunAuto(ctx, streams, fx.Root(), mustCutoff(t), rows, client, 60)
 	if err != nil {
 		t.Fatalf("RunAuto: %v", err)
 	}

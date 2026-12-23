@@ -29,23 +29,34 @@ hook and of cron ([The claude-code projection](claude-code-projection.md)).
 
 ### Backfill
 
-Recapture of an unchanged transcript is silent, with two exceptions:
+An unchanged transcript is not copied again. Capture can still rewrite its
+`session.json` in place. Only a project backfill prints a line:
 
 - **Project backfill.** When the prior capture resolved no project,
-  capture retries correlation and registry resolution. If a project
+  capture retries correlation and registry resolution. It can do so only
+  while the source's sweep still lists the session. If a project
   resolves now (the clone was `init`-ed since), capture rewrites
   `session.json` in place with the frozen project and worktree facts. It
   reports one `backfilled` line (`project_backfilled` in `--json`). A
   still-unresolvable session stays silent and is retried every sweep.
+- **Working-directory backfill.** The same retry records a missing or
+  changed `cwd`, also when no project resolves. It is silent.
 - **Facts backfill.** A session whose `facts_version` is below the
   current source facts version gets its newer facts backfilled in place,
-  once, and the current version is stamped.
+  and the current version is stamped. It is silent. When a copy cannot be
+  read, capture reports a diagnostic, leaves the version as it was and
+  tries again on the next sweep.
 
 A backfill never touches the transcript copy, its fingerprint or the
 curation documents, so a curated session cannot become stale from one. A
 bare run also repairs missing facts from the retained journal copies,
 even for excluded or offline sources, without contacting them.
 `--harness` limits repairs to the named source.
+
+The facts backfill does not check which machine captured the session, so
+it can rewrite another machine's `session.json` in a synced journal. This
+departs from [ADR-0002](../decisions/0002-one-writer-per-file.md) and is an
+open code item.
 
 ### Source selection
 
@@ -70,8 +81,10 @@ deletes local history.
 implemented sources. An unknown value errors `validation.unknown-harness`
 naming the implemented set. It is checked before anything
 config-dependent, so a bad name reports `validation.unknown-harness` even
-under a malformed config. Long help on `plumbing capture` and
-`plumbing sessions` names the sources: "Sources: claude, amp, devin, pi."
+under a malformed config. That order holds for `capture` only:
+`plumbing sessions` loads the config first. Long help on
+`plumbing capture` and `plumbing sessions` names the sources: "Sources:
+claude, amp, devin, pi."
 There are no disabled rows and no feature flags: a source is in the table
 or it does not exist (C4.2's one-list-many-readers shape).
 
@@ -84,7 +97,8 @@ can never hide its captured history or make its name unknown.
 `--harness <excluded>` runs anyway: explicit selection beats exclusion
 for that invocation. An unimplemented name inside `capture.exclude` or
 `capture.<name>.auto` is `validation.config`, naming the value and the
-implemented set — never silent absence.
+implemented set — never silent absence. Only a bare sweep checks this. A
+`--harness` run does not read those keys.
 
 ## Error Handling
 
@@ -99,8 +113,13 @@ implemented set — never silent absence.
   and the probed root. An explicit request never implies successful work.
   The source's `Present` probe tells absent storage apart from
   present-but-empty storage ([Session sources](../architecture/sources.md)).
-- **Fatal.** Cancellation and journal store or write failures abort as
-  `internal.capture` (exit 4).
+- **Fatal.** Cancellation and journal store failures abort as
+  `internal.capture` (exit 4): creating the staging folder, moving the
+  copies into place, and writing `session.json` or `curation.json`.
+- **Not fatal.** A write failure while the transcript copy is staged is an
+  item diagnostic. The sweep goes on and exits 0. This departs from
+  [ADR-0017](../decisions/0017-degraded-sweep-exits-zero.md) and is an open
+  code item.
 
 ([Output and exit codes](output-and-exit.md))
 
@@ -142,16 +161,20 @@ until a consumer exists.
 ```
 
 - `project` is absent when the session's project did not resolve.
+- `worktree` is the linked worktree's name. It is `""` for the main
+  worktree, and also when no project resolved.
 - Slug and label are resolved at capture time from the projects file and
-  recorded. A later slug rename does not rewrite history.
+  recorded. A later slug rename does not rewrite them while the transcript
+  is unchanged. A recapture looks them up again
+  ([Session sources](../architecture/sources.md#project-facts-freeze-at-first-resolution)).
 - `cwd` is the working directory that correlation found, recorded whether
   or not the registry resolved it to a project. Absent means no cwd
   evidence.
 - `transcript.artifact` (optional) is the transcript copy's
   slash-separated name relative to the session directory. It defaults to
   `transcript.jsonl` when absent. The fixed name breaks for a source
-  whose capture artifact is not JSONL: amp's verbatim export is a single
-  JSON document, stored as `transcript.json`. So the record carries its
+  whose capture artifact is not JSONL: the amp and devin exports are each a
+  single JSON document, stored as `transcript.json`. So the record carries its
   own artifact name, and readers never re-derive it. The store layer
   validates that the value resolves inside the session directory.
 
@@ -165,8 +188,10 @@ These fields are additive (omitted when empty or false):
 - `refs` — the forge links (`{ref, kind, url}`: GitLab MRs, issues and
   work items, GitHub PRs and issues) found in the session's committed
   transcript copies, main and subagent, deduped by URL in first-seen
-  order. Retro links the matching short refs; refs never enter an LLM
-  prompt.
+  order. `kind` is `mr`, `pr`, `issue` or `work_item`. The first 50 are
+  kept. A GitLab host with no dot and the example hosts (`example.com`,
+  `example.org`, `example.net`) are ignored. Retro links the matching
+  short refs; refs never enter an LLM prompt.
 - `facts_version` — the revision of the source fact rules this document
   reflects. Absent marks a document captured before facts were
   versioned.

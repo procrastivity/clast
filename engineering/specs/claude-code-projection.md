@@ -29,6 +29,10 @@ skill folder belongs to clast alone: nothing else may live in it.
 
 Each SKILL.md is thin. It holds:
 
+- a frontmatter `description`, from the asset
+  `claude-code/skills/<shape>/description.txt`. It must be exactly one line
+  that is not empty. Otherwise install fails with
+  `validation.skill-description` (exit 1).
 - the hand-written harness judgment, an asset under
   `assets/claude-code/skills/<shape>/` (C4.4), whose core instruction is:
   read `clast plumbing asset flows/<shape>.md` and follow it
@@ -38,7 +42,9 @@ Each SKILL.md is thin. It holds:
 
 All three skills carry the same table: the whole namespace, not a subset
 for each shape. Prompts and flows are never rendered into the skill, so an
-override applies with no re-install.
+override applies with no re-install. The description and the judgment are
+rendered at install, so an override of either needs a new
+`clast install claude-code`.
 
 ### The projectable set
 
@@ -68,8 +74,13 @@ plumbing spellings are in the table.
 
 `uninstall claude-code` removes exactly the one hook entry whose command
 matches the shim byte for byte, with the same path edits (`unspliced`).
-With no match, it does nothing (`not-spliced`). Uninstall reaches the
-splice only after it removes every skill target.
+When that leaves the group, `SessionStart` or `hooks` empty, it removes the
+empty container too, also one that was empty before install. With no match,
+it does nothing (`not-spliced`).
+
+Uninstall reaches the splice only after it removes every skill target. A
+missing skill folder is `not-found.harness-not-installed` and stops the run
+there, so the hook stays in `settings.json`.
 
 ### The SessionStart shim
 

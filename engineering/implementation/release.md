@@ -231,6 +231,19 @@ release.yml, and the `case` in `scripts/install.sh` together.
 
 ### Tests
 
+The release scripts have Go tests in `scripts/`. They use fake tools and
+local git repositories, and no network:
+
+- `release_test.go` covers `contrib/release`: the tag arithmetic, the branch
+  checks, the run watch and the `unstable` command.
+- `publish_unstable_test.go` covers `contrib/publish-unstable`: the gate,
+  publish and prune, the dry run, and refusals. It also checks that the
+  unstable workflow runs after a release.
+- `binary_flake_test.go` covers the download retry of
+  `contrib/lib/binary-flake.sh`, and how `promote-stable` reads the origin
+  and its default branch.
+- `release_install_test.go` covers the installer.
+
 `scripts/release_install_test.go` runs the installer against a fake
 `curl` and a fake `uname`, with a `SHA256SUMS` computed from the fixture
 bytes. It checks these results:
@@ -240,7 +253,8 @@ bytes. It checks these results:
 - checksum refusal, with and without an existing destination
 - temp-file cleanup
 
-`make test` runs it, and `make lint` runs shellcheck on the script.
+`make test` runs all four, and `make lint` runs shellcheck on the
+installer.
 
 ## Tags from the legacy clast
 

@@ -10,6 +10,10 @@
 on the LLM. The line shows only on a terminal. It reads the call phases from
 the [LLM client](llm-client.md) observer.
 
+`capture` shows the same line while it sweeps. A source names its work
+through `source.ReportPhase`, which feeds `Reporter.Phase`.
+`Reporter.Println` prints a full line without tearing the status line.
+
 ## The reporter
 
 `progress.New(streams, flags)` returns a `*Reporter`. `WithReporter` and
@@ -153,5 +157,6 @@ stdout.
   separate write mutex plus a generation check, or an observer that updates
   the phase through its own lock or atomics, so it never waits on terminal
   I/O.
-- **Test gaps.** No unit or e2e test sees the reporter. See
+- **Test gaps.** No verb test reads what the reporter draws, so a test
+  does not notice when a verb loses its status line. See
   [Testing the LLM client and the progress line](../implementation/llm-testing.md).

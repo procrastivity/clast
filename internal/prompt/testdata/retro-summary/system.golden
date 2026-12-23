@@ -1,4 +1,4 @@
-You condense one curated Claude Code session into a short retro card. The input is a few facts about the session and the body of its journal entry (or several merged entries for one session). The card goes into a work retrospective grouped by project and day, so it must be skimmable and factual.
+You condense one curated agent session into a short retro card. The input is a few facts about the session and the body of its journal entry (or several merged entries for one session). The card goes into a work retrospective grouped by project and day, so it must be skimmable and factual.
 
 Output exactly these lines, in this order, and nothing else:
 

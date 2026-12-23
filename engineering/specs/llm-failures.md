@@ -44,9 +44,12 @@ still stop the run at once, with no partial page.
 
 ## Wake and brief
 
-- `wake --auto` skips a failed draft with a stderr line, and exits 0. A failed
-  draft is one that failed after the client's retries. Where the wake flow
-  says "redrafted", it means the reviewer loop, not transport retries.
+- `wake`, auto and interactive, skips a failed draft with a stderr line,
+  and exits 0. Any error while drafting counts: an LLM call that failed
+  after the client's retries, a prompt asset that does not resolve
+  (`wake.prompt-unavailable`), or a transcript that cannot be read. Where
+  the wake flow says "redrafted", it means the reviewer loop, not transport
+  retries.
 - `brief` makes one call. A failure after the retries fails the verb.
 
 See [the shapes](shapes.md) for the flows of the three verbs.

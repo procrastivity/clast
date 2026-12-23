@@ -57,7 +57,7 @@ In the order that `clast --help` shows them:
 | `adopt` | plumbing | — | | Adopt this project's identity remote, or rewrite a legacy remote key (human-only) |
 | `relink` | plumbing | `<clone>` | | Relink a moved registered clone (human-only) |
 | `doctor` | plumbing | — | `--since` | Diagnose this host's clast installation ([doctor](../specs/doctor.md)) |
-| `install` | plumbing | `<harness>` | `--force` | Render and install the projection into a harness (C4.1) |
+| `install` | plumbing | `<harness>` | `--force` | Render and install the projection into a harness (C4.1); with no harness, into every detected one |
 | `uninstall` | plumbing | `<harness>` | | Remove an installed projection |
 | `version` | plumbing | — | | Print version, commit and build date |
 | `plumbing` | — (group) | — | | The deterministic substrate; run it for its own help |
@@ -120,7 +120,9 @@ it.
 ### The chassis verbs
 
 `install <harness>`, `uninstall <harness>` and `version` are top level,
-because the C4.1 triad is human-facing. `manifest` stays a top-level
+because the C4.1 triad is human-facing. The usage column copies the
+binary's own usage text. For `install`, that text shows `<harness>` as
+required, but it is optional. `manifest` stays a top-level
 verb, because the C3.1 mechanical check runs `clast manifest --json`.
 Help lists it last, with one line of text: it is porcelain by placement
 and machine-facing by nature. `manifest` is not hidden from help (cobra

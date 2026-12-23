@@ -1,13 +1,13 @@
 ---
 name: wake
-description: "Curate captured Claude Code sessions into durable journal entries — the daily catch-up flow. Use when the user says wake, asks for a morning briefing, wants to catch up on recent or yesterday's sessions, or asks to curate/review what happened across projects since they last looked."
+description: "Curate captured agent sessions into durable journal entries — the daily catch-up flow. Use when the user says wake, asks for a morning briefing, wants to catch up on recent or yesterday's sessions, or asks to curate/review what happened across projects since they last looked."
 ---
 
 # clast wake
 
 Generated from clast v0.0.0-test (schema 1) — never hand-edit; re-run `clast install claude-code` after upgrading.
 
-Reach for wake when the user wants recent Claude Code sessions turned into
+Reach for wake when the user wants recent agent sessions turned into
 durable journal entries: catching up on yesterday's (or older) work,
 closing out a backlog of uncurated sessions, or explicitly asking to
 curate. It is the write side of the journal — a session becomes an entry

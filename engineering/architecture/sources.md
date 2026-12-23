@@ -32,13 +32,37 @@ Each source implements three separable duties:
   capturable, but projectless.
 - **Capture** — copy the transcript (per the storage model below) and
   extract the `session.json` facts
-  ([ADR-0005](../decisions/0005-store-bytes-not-semantics.md)).
+  ([ADR-0005](../decisions/0005-store-bytes-not-semantics.md)). One fact
+  is not the source's: the capture verb computes `refs` from the
+  committed copies ([Capture](../specs/capture.md)).
 
 All parsing is tolerant: unknown fields are ignored, and unparseable
 lines are counted and skipped, never fatal. The claude source reads
 transcripts under `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/`.
 `sessions-index.json`, `history.jsonl` and the live
 `~/.claude/sessions/<pid>.json` registry stay unconsumed.
+
+## The optional interfaces
+
+A source can implement more interfaces, all in `internal/source`. Without
+one, the caller uses the default:
+
+| Interface | Implemented by | Default without it |
+|---|---|---|
+| `Presence` | all four | an explicit request on absent storage exits 0 quietly |
+| `Unchanged` | amp, devin | capture hashes the file at the discovered path |
+| `JournalScope` | amp | the source is not told the journal root |
+| `Supersede` | amp | a successful capture always replaces the committed one |
+| `Rescan` | claude, pi | the facts it would recompute keep their zero value |
+| `TranscriptRenderer` | all four | `show --transcript` refuses the format |
+| `TranscriptReader` | all four | `analyze` cannot show the transcript |
+
+A source can also call `source.ReportPhase` to name the work in flight for
+the [progress line](../specs/progress-line.md). Only amp does.
+
+**Limit of the default check.** The hash covers the main transcript only.
+When a claude subagent file grows alone, capture does not copy it again
+until the main transcript changes.
 
 ## The table and the capture selection
 
@@ -126,5 +150,11 @@ A session's project facts are recorded, not looked up live
 ([ADR-0008](../decisions/0008-identity-key-and-name.md)). They freeze at
 the first capture that *resolves* them, not the first capture ever. A
 session captured before its project was registered is retried on every
-sweep, unchanged transcript or not. Its `session.json` is backfilled in
-place once resolution succeeds ([Capture](../specs/capture.md)).
+sweep that still lists it, unchanged transcript or not. Its
+`session.json` is backfilled in place once resolution succeeds
+([Capture](../specs/capture.md)).
+
+The freeze holds while the transcript is unchanged. When a transcript
+changes, the recapture looks the project up again and writes the new
+answer, even an empty one. This departs from ADR-0008 and is an open code
+item.

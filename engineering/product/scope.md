@@ -38,7 +38,7 @@ the per-storage-model capture postures
   journal" without a session is a breadcrumb.
 - **No separate stores for promoted items.** Decisions, common issues and
   workflows stay folded into entry bodies as `##` sections.
-- **No sync engine**, and no conflict resolution beyond doctor warnings
+- **No sync engine**, no conflict resolution and no conflict detection
   ([ADR-0002](../decisions/0002-one-writer-per-file.md)).
 - **No slug-rename or history-rewrite tooling** until a rename actually
   hurts.

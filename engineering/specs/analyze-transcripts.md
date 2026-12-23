@@ -95,7 +95,8 @@ with four rules:
    records and non-human origins such as `task-notification`, `peer` and
    `auto-continuation`. The label is `user:<origin>` or `user:meta`, and
    the text stays.
-4. The reader drops a repeated `uuid`. Forked history repeats records
+4. The reader drops a repeated `uuid` of a `user` or `assistant` record.
+   Other record types are not checked. Forked history repeats records
    ([Constraints every source obeys](source-constraints.md)). The rule
    matches the identity rule in `scan.go`.
 
@@ -190,7 +191,8 @@ With hand parsing, the handler sees the raw segments and can refuse them.
 | A malformed `/t/` path | 404 |
 | Session outside the window | 404 that names the window |
 | `analyze.agent-not-found` | 404 |
-| Zero events read | 500 |
+| The read failed before any event | 500 |
+| A clean read of an empty transcript | 200 with no events |
 | Partial read | 200 with a warning banner |
 | Other failure (`analyze.transcript-unavailable`, for example no reader for the format) | 500, logged |
 

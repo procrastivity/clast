@@ -29,12 +29,19 @@ $XDG_DATA_HOME/clast/journal/          # default ~/.local/share/clast/journal
     └── YYYY-MM-DD.<machine>.jsonl     # one appender per file
 ```
 
+Two kinds of temporary names can also appear. Readers ignore both:
+
+- `.capture-*` at the journal root: the staging folder of a capture in
+  progress. A crash can leave one behind.
+- `.tmp-*` beside a document: the temp file of an atomic write.
+
 - A session directory is named `<harness>-<native-id>`
   ([ADR-0006](../decisions/0006-session-identity.md)).
 - The transcript copy is harness-native
   ([Session sources](sources.md)). Its name is `transcript.jsonl` unless
   `session.json` records another name in `transcript.artifact`. The amp
-  source stores `transcript.json` ([Capture](../specs/capture.md)).
+  and devin sources store `transcript.json`
+  ([Capture](../specs/capture.md)).
 - `subagents/` holds the harness's subagent transcripts
   (`agent-<id>.jsonl`) and their `agent-<id>.meta.json` siblings, copied
   verbatim at capture. Only the claude source writes them today.
@@ -66,7 +73,16 @@ The `sessions/YYYY-MM-DD/` shard is the local calendar date of the
 session's start, chosen once at capture and never recomputed. Every
 day-bucket query derives from `started_at` (or a crumb's `at`) plus
 the *current* `day_cutoff` config. Changing `day_cutoff` never
-requires rewriting the tree, and no directory name is load-bearing.
+requires rewriting the tree, and no query reads the date from a directory
+name.
+
+The names must still keep their shape. A reader skips, with a diagnostic:
+
+- a shard that is not `YYYY-MM-DD`
+- a session directory whose name does not match the harness and id in its
+  `session.json`
+- a project directory whose name does not match the slug in its
+  `project.json`
 
 ## The cache lives outside the journal
 

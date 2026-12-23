@@ -11,7 +11,8 @@
 Verbs address sessions, projects and days with one shared grammar. Every
 resolution follows [refuse over guess](../decisions/0009-refuse-over-guess.md):
 an ambiguous or unknown locator is an error that names the candidates or
-the input, never a guess.
+the input, never a guess. A filter flag is not a locator: see `--project`
+below.
 
 ---
 
@@ -36,11 +37,21 @@ it. `claude-8f3a` usually suffices.
 
 Project-scoped flags, such as `--project` on `plumbing sessions` and
 `plumbing breadcrumbs`, take the slug. The slug is unique by
-construction, because it is the directory name under `projects/`.
+construction, because it is the directory name under `projects/`. The flag
+is a filter: an unknown slug gives an empty result and exit 0.
 
 The `<project>` positional of `brief` and `clones` matches a registered
 project by id or by slug. A value that matches none is
 `validation.unknown-locator`.
+
+---
+
+## Clone locator
+
+`relink <clone>` takes a clone id or a clone label. No match is
+`validation.unknown-locator`. Several matches are
+`refusal.ambiguous-locator` (exit 3), naming every candidate. Which clones
+can match is in [The project registry](registry.md#label-adopt-and-relink).
 
 ---
 

@@ -60,4 +60,6 @@ healthy. So `registry.Remotes` lists the remote names, calls
   user's `insteadOf`, which covers a short host name. Add a config key
   when a need shows.
 - Patterns and `remotekey.Select`. clast routes nothing by pattern.
-- `remotekey/weburl`. clast reads no forge web URLs.
+- `remotekey/weburl`. clast does read GitHub and GitLab web URLs, to find
+  the `refs` of a session, but with its own byte scanner
+  (`internal/forgeref`).

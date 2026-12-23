@@ -38,8 +38,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		Short: "curate captured sessions into journal entries (shape, flows/wake.md)",
 		Long: "wake curates the working set of captured sessions — every session in state captured, " +
 			"plus every curated session that has gone stale (MODEL M7) — into durable journal entries. " +
-			"For each session: its transcript (capped at 2000 chars/turn) and yesterday's breadcrumbs " +
-			"for its project are read, a draft entry is generated through the configured LLM endpoint " +
+			"For each session: its transcript (capped at 2000 chars/turn) and its project's " +
+			"breadcrumbs from the session's own work day are read, a draft entry is generated through the configured LLM endpoint " +
 			"(SURFACE V12) using the wake-draft prompt pair, and the draft is accepted, edited, " +
 			"dismissed, or skipped. Accepting writes through `plumbing curate`; dismissing writes " +
 			"through `plumbing dismiss`; a stale session is offered for re-curation, never revoked. " +
@@ -116,12 +116,6 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// flows/wake.md §2's literal "--day yesterday" token — relative
-			// to when wake is run, not to any individual session's own day.
-			yesterday, err := journal.ParseDay("yesterday", cutoff)
-			if err != nil {
-				return err
-			}
 
 			// Status line on stderr while drafts run; nil (a no-op) when
 			// stderr is not a terminal or --json is set. Put in ctx before
@@ -132,9 +126,9 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 
 			var summary Summary
 			if auto {
-				summary, err = RunAuto(ctx, streams, root, cutoff, yesterday, rows, client, autoMinChars)
+				summary, err = RunAuto(ctx, streams, root, cutoff, rows, client, autoMinChars)
 			} else {
-				summary, err = RunInteractive(ctx, streams, root, cutoff, yesterday, rows, client, machine)
+				summary, err = RunInteractive(ctx, streams, root, cutoff, rows, client, machine)
 			}
 			if err != nil {
 				return err

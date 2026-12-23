@@ -83,8 +83,12 @@ is `pi-<native-id>` ([ADR-0006](../decisions/0006-session-identity.md)).
     `~/.pi`, and no path deletes journal history. Supporting another
     version is a new Matter with its own qualification and format string
     (`pi-jsonl-v4`).
-- A future decision to change fact rules does not retrigger recapture
-  (hash unchanged); same limit as claude. Not addressed here.
+- A change to the fact rules does not retrigger recapture (hash
+  unchanged). A fact that is *added* reaches old captures another way: it
+  raises `source.FactsVersion` (now 2), and the facts backfill computes it
+  from the committed copy ([Capture](capture.md#backfill)). A change to an
+  *existing* fact rule still does not reach old captures; same limit as
+  claude.
 
 ### Discovery
 
@@ -407,7 +411,8 @@ each sweep: unchanged sessions are skipped before any parse.
 | Bad lines mid-file; broken leaf path | captured, item diagnostic | same |
 | Torn tail | captured, silent | same |
 | Capture-time open/read/header failure | item diagnostic, committed capture stands | same |
-| Journal store write failure, cancellation | fatal, exit 4 (`internal.capture`) | same |
+| Staged copy cannot be written | item diagnostic, exit 0 ([Capture](capture.md#error-handling)) | same |
+| Other journal write failure, cancellation | fatal, exit 4 (`internal.capture`) | same |
 
 No Pi condition is a whole-source failure except "roots exist and none
 can be enumerated". Explicit and sweep differ only at the root level,
@@ -418,14 +423,19 @@ exactly as for claude.
 **None needed.** Specifically:
 - `source.Source` / `Facts` / `Discovered`: used as is. No new `Facts`
   field (no model, provider, cost, tool counts, parent session).
+  `EndedInterrupted` is set when the last assistant reply of the leaf path
+  has `stopReason` `aborted`.
 - `journal.TranscriptFingerprint` / `SessionCounts`: unchanged; default
   artifact name; only the format string `pi-jsonl-v3` is new.
 - Optional seams: `Presence` implemented (required by the registry
   conformance test); `Unchanged`, `Supersede`, `JournalScope` not
-  implemented, with reasons above. `TranscriptRenderer` /
-  `TranscriptReader` are optional and out of scope for capture; if
-  added later they declare `pi-jsonl-v3` and must follow the leaf path
-  for turns and pair `toolCall.id` with `toolResult.toolCallId` (E4).
+  implemented, with reasons above. `Rescan` implemented: it recomputes
+  `EndedInterrupted` from the committed copy for the facts backfill.
+- `TranscriptRenderer` / `TranscriptReader` implemented
+  (`internal/source/pi/read.go`). Both declare `pi-jsonl-v3` and follow
+  the leaf path, with the same whole-file fallback as the counts when the
+  path is broken. The reader pairs `toolCall.id` with
+  `toolResult.toolCallId` (E4). Pi has no subagent files to list.
 - Registry: one mechanical row in `registry.All` (not an amendment).
   No change to `capture.exclude` validation beyond the new name
   becoming implemented.
@@ -528,8 +538,9 @@ The owner settled three open questions on 2026-10-13:
   bad). `parentId` absent, `null`, or a string; any other type is
   treated as `null`.
 - **Id length.** The id rule has no length cap (Pi has none). A name too
-  long for the filesystem fails at stage/commit, which is an item
-  diagnostic through the verb, not a Discover rule.
+  long for the filesystem fails when the session directory is created at
+  commit. That is fatal: `internal.capture`, exit 4. It ends the sweep, so
+  the sessions after it are not captured in that run.
 - **No decoding of message text** anywhere in discovery or facts
   ([ADR-0005](../decisions/0005-store-bytes-not-semantics.md)). Correlation reads only line 1.
 
@@ -572,13 +583,8 @@ Remaining limitations:
    error carrying the message "context canceled";
    `errors.Is(err, context.Canceled)` is false after `Run`. Shared
    behavior.
-3. Symlinked cwd (B10): observed behavior differs from the sentence in
-   "Correlation and timestamps" ("stays projectless"). The registry matches on git's
-   absolute common-dir, which git resolves, so a header cwd that is a
-   symlink to a registered checkout resolves to that project, and
-   `Project.Path` keeps the literal header cwd. A checkout moved or
-   removed since the session, or a cwd that is not a git checkout,
-   still gives no project.
+3. A checkout moved or removed since the session, or a cwd that is not a
+   git checkout, gives no project.
 4. A header-id change before a sweep is a different session (its own
    key, with the filename-id diagnostic); the old key keeps its last
    capture and is never merged or deleted.
@@ -586,8 +592,9 @@ Remaining limitations:
    unreadable file keeps its last capture until it is readable again.
 6. A session whose file is permanently malformed is disclosed once per
    capture, not per sweep (unchanged sessions skip the parse).
-7. A fact-rule change does not retrigger recapture (hash unchanged), as
-   in "Artifact name, format string and version gate".
+7. A change to an existing fact rule does not reach old captures. Only
+   an added fact does, as in "Artifact name, format string and version
+   gate".
 8. Two files sharing a header id (B7): if both grow, the winner can
    change and the stored copy is replaced by the other file's content.
 9. Commit and `session.json` write are two steps; a crash between them
@@ -663,8 +670,9 @@ lines, newline repair, any byte change including a same-size or
 same-line-count rewrite, truncate-then-regrow, a torn tail that is later
 completed. **Does not trigger recapture:** `touch` or mtime change with
 identical bytes, a fork being created (the parent is untouched), a
-change to clast's own fact rules (hash unchanged, "Artifact name, format string and version gate"), and source
-deletion (the last capture stays).
+change to clast's own fact rules (hash unchanged; an added fact is
+backfilled in place, see "Artifact name, format string and version
+gate"), and source deletion (the last capture stays).
 
 ## Operating notes
 

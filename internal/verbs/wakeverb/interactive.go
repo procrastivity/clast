@@ -56,7 +56,7 @@ const promotionMenu = "Promote a section before writing?\n1) Decision\n2) Common
 // `wake --json` stay driveable over piped stdin in a script: the
 // in-session chatter is on stderr, stdout carries only the final,
 // parseable summary.
-func RunInteractive(ctx context.Context, streams *iostreams.Streams, root string, cutoff journal.Cutoff, yesterday journal.Day, rows []wakeplumbing.Row, client *llm.Client, machine string) (Summary, error) {
+func RunInteractive(ctx context.Context, streams *iostreams.Streams, root string, cutoff journal.Cutoff, rows []wakeplumbing.Row, client *llm.Client, machine string) (Summary, error) {
 	var summary Summary
 	summary.Considered = len(rows)
 
@@ -78,7 +78,7 @@ func RunInteractive(ctx context.Context, streams *iostreams.Streams, root string
 		}
 
 		rep.Status("drafting · " + label)
-		raw, err := Draft(llm.WithObserver(ctx, rep.Observer()), root, cutoff, yesterday, row.Item, client)
+		raw, err := Draft(llm.WithObserver(ctx, rep.Observer()), root, cutoff, row.Item, client)
 		// Clear before any stderr write (the diagnostic below, or the draft
 		// and menu in disposition), so none lands on a half-drawn status
 		// line.
@@ -92,7 +92,7 @@ func RunInteractive(ctx context.Context, streams *iostreams.Streams, root string
 		}
 		summary.Drafted++
 
-		stop, err := disposition(ctx, streams, scanner, root, cutoff, yesterday, row.Item, raw, machine, client, &summary)
+		stop, err := disposition(ctx, streams, scanner, root, cutoff, row.Item, raw, machine, client, &summary)
 		if err != nil {
 			return summary, err
 		}
@@ -125,7 +125,7 @@ func RunInteractive(ctx context.Context, streams *iostreams.Streams, root string
 // RunInteractive's own EOF posture, F4) — every other EOF this function
 // or accept sees below (mid-promotion, mid-feedback) is this one
 // session's own EOF-means-skip fallback, never the run's.
-func disposition(ctx context.Context, streams *iostreams.Streams, scanner *bufio.Scanner, root string, cutoff journal.Cutoff, yesterday journal.Day, item journal.WalkItem, raw, machine string, client *llm.Client, summary *Summary) (stop bool, err error) {
+func disposition(ctx context.Context, streams *iostreams.Streams, scanner *bufio.Scanner, root string, cutoff journal.Cutoff, item journal.WalkItem, raw, machine string, client *llm.Client, summary *Summary) (stop bool, err error) {
 	for {
 		if _, err := fmt.Fprintf(streams.Err, "\n%s\n\n%s\nChoice: ", raw, menu); err != nil {
 			return false, err
@@ -167,7 +167,7 @@ func disposition(ctx context.Context, streams *iostreams.Streams, scanner *bufio
 			}
 			rep := progress.FromContext(ctx)
 			rep.Status("redrafting · " + label)
-			revised, err := DraftWithFeedback(llm.WithObserver(ctx, rep.Observer()), root, cutoff, yesterday, item, client, feedback)
+			revised, err := DraftWithFeedback(llm.WithObserver(ctx, rep.Observer()), root, cutoff, item, client, feedback)
 			// Clear before the diagnostic below or the next loop
 			// iteration's draft reprint writes to stderr.
 			rep.Clear()

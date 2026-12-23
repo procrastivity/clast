@@ -53,3 +53,17 @@ alone, and deleted at any time.
   [ADR-0005](0005-store-bytes-not-semantics.md).
 
 ## Amendments
+
+### 2026-12-22 - Two query facts come from other files
+
+**Author**: Beau Simensen · **Approved by**: Beau Simensen
+
+This amendment replaces "Every fact that a query needs must be in
+`session.json` or `curation.json`." and "can be built from the JSON
+documents alone". Two facts live elsewhere in the session directory:
+
+- `title` is read from the frontmatter of `entry.md`.
+- `subagents` is a count of the `subagents/*.meta.json` files.
+
+So a later index must read those too. The rest of the rule stands: no
+query fact comes from a new read of the transcript.

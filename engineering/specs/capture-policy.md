@@ -81,5 +81,6 @@ Each `capture` key applies its own default when it is absent:
 stays off, even when the user wrote only one of them. A mistyped known
 value is `validation.config` naming the key. An unimplemented source name
 in `exclude`, or as a `capture.<name>` section, is an error that names the
-value and the implemented set. Unknown scalar keys stay silently ignored
-(P6).
+value and the implemented set. Only a bare sweep reads these source keys,
+so a `--harness` run does not report a bad name in them. Unknown scalar
+keys stay silently ignored (P6).

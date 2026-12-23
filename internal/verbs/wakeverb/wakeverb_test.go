@@ -73,9 +73,8 @@ func TestDraft_HappyPath_RequestCarriesRenderedPlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseCutoff: %v", err)
 	}
-	yesterday := journal.Day("2026-09-10")
 
-	text, err := wakeverb.Draft(context.Background(), fx.Root(), cutoff, yesterday, item, client)
+	text, err := wakeverb.Draft(context.Background(), fx.Root(), cutoff, item, client)
 	if err != nil {
 		t.Fatalf("Draft: %v", err)
 	}
@@ -92,6 +91,58 @@ func TestDraft_HappyPath_RequestCarriesRenderedPlaceholders(t *testing.T) {
 		if !strings.Contains(user, want) {
 			t.Errorf("rendered user prompt does not contain %q:\n%s", want, user)
 		}
+	}
+}
+
+// TestDraft_BreadcrumbsAreTheSessionsOwnDay pins which day's notes reach
+// the prompt: the session's own work day (day_cutoff applied), on the
+// first draft and on an Edit redraft, whatever day wake runs on.
+func TestDraft_BreadcrumbsAreTheSessionsOwnDay(t *testing.T) {
+	project := journal.SessionProject{ID: "p1", Slug: "widget", Clone: "c1", Label: "dev", Path: "/dev"}
+	for _, tc := range []struct {
+		name    string
+		started time.Time
+	}{
+		{"started in the day", time.Date(2026, 9, 11, 9, 30, 0, 0, time.UTC)},
+		{"started before the next day's cutoff", time.Date(2026, 9, 12, 2, 30, 0, 0, time.UTC)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := journaltest.New(t)
+			key := journal.SessionKey{Harness: "claude", NativeID: "own-day"}
+			shard := tc.started.Format(time.DateOnly)
+			fx.Captured(shard, key, journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "a"}, tc.started).
+				WithTranscript(shard, key, []byte(`{"type":"user","uuid":"u1","message":{"content":"hi"}}`+"\n")).
+				WithProject(shard, key, project).
+				Breadcrumb("framework", time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC), &project.Slug, "crumb-day-before").
+				Breadcrumb("framework", time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC), &project.Slug, "crumb-own-day").
+				Breadcrumb("framework", time.Date(2026, 9, 12, 12, 0, 0, 0, time.UTC), &project.Slug, "crumb-day-after")
+			item := findItem(t, fx.Root(), key)
+
+			stub := llmtest.New(t, sampleDraft)
+			client := mustClient(t, stub.URL())
+			if _, err := wakeverb.Draft(context.Background(), fx.Root(), mustCutoff(t), item, client); err != nil {
+				t.Fatalf("Draft: %v", err)
+			}
+			if _, err := wakeverb.DraftWithFeedback(context.Background(), fx.Root(), mustCutoff(t), item, client, "shorter"); err != nil {
+				t.Fatalf("DraftWithFeedback: %v", err)
+			}
+
+			reqs := stub.Requests()
+			if len(reqs) != 2 {
+				t.Fatalf("stub captured %d requests, want 2", len(reqs))
+			}
+			for i, req := range reqs {
+				user := req.Messages[1].Content
+				if !strings.Contains(user, "crumb-own-day") {
+					t.Errorf("request %d lacks the session day's breadcrumb:\n%s", i, user)
+				}
+				for _, other := range []string{"crumb-day-before", "crumb-day-after"} {
+					if strings.Contains(user, other) {
+						t.Errorf("request %d carries another day's breadcrumb %q:\n%s", i, other, user)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -116,7 +167,7 @@ func TestDraft_LLMFailure_WrapsAsWakeCode(t *testing.T) {
 		t.Fatalf("ParseCutoff: %v", err)
 	}
 
-	_, err = wakeverb.Draft(context.Background(), fx.Root(), cutoff, journal.Day("2026-09-10"), item, client)
+	_, err = wakeverb.Draft(context.Background(), fx.Root(), cutoff, item, client)
 	assertCode(t, err, "wake.llm-request-failed")
 }
 

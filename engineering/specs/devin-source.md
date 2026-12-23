@@ -13,18 +13,20 @@ deterministic rows-as-JSON export of one session, stored as
 - **Qualified store:** refinery schema 17 under CLI 3000.11.3 (inspected
   read-only on 2026-10-11). Earlier pins were schema 16 / 3000.4.25 and
   3000.6.x.
-- **Schema floor:** v14 (the `tool_call_state` column set). The fixture
-  matrix carries the schema-16 boundary case.
+- **Schema floor:** v16. The required columns include `sessions.hidden`
+  (v15) and `sessions.metadata` (v16). The `schema16` fixture is the
+  floor.
 - **Fixtures:** `internal/source/devin/testdata/`, with a provenance
   manifest.
 
 ## The store
 
 The store path and its overrides are in the
-[harness storage map](../reference/harness-storage.md): `XDG_DATA_HOME`
-relocates it, and `--config` relocates Devin's data folder. On Windows it
-is `%APPDATA%\devin\cli\`. clast has no user-facing path option. A test
-path override is a code seam only.
+[harness storage map](../reference/harness-storage.md). clast reads
+`XDG_DATA_HOME`, else `~/.local/share`, and nothing else. This is a named
+limit: a store that Devin's own `--config` moved, or the Windows store in
+`%APPDATA%\devin\cli\`, is not found. clast has no user-facing path
+option. A test path override is a code seam only.
 
 - `sessions.id` is a human slug (`confirmed-soprano`), not a uuid. The
   no-uuid rule of [ADR-0006](../decisions/0006-session-identity.md)
@@ -74,10 +76,12 @@ Each `Capture` runs `BeginTx(ctx, ReadOnly)` and reads the sessions row,
 `message_nodes`, `tool_call_state` and the optional tables inside it. One
 snapshot keeps the row, the forest and the tool state consistent with
 each other. `busy_timeout` is 2000 ms for the rare reader lock. Every
-query takes `ctx`, and handles roll back and close. The export streams
-through an `io.Pipe`: one row in flight, no whole-document buffer.
+query takes `ctx`, and handles roll back and close. The export pass
+streams through an `io.Pipe`: one row in flight, no whole-document buffer.
+The chain analysis runs before it and does load every `chat_message` of
+the session at once.
 
-**Schema gate.** The required shape is the v14+ column set: the core
+**Schema gate.** The required shape is the v16+ column set: the core
 sessions columns, `message_nodes`, `tool_call_state` and `prompt_history`.
 A missing required table or column is an **incompatible store**: a
 disclosed `SourceFailure` on a sweep (exit 0), and
@@ -95,14 +99,17 @@ source failure.
 2. `session`: the full row
 3. `message_nodes`, ordered by `node_id`
 4. `tool_call_state`, ordered by `tool_call_id`
-5. `prompt_history`, ordered by `id`
+5. `prompt_history`, ordered by `timestamp`, `content`, `is_shell`
 6. `subagent_heads`, ordered by `agent_id`
 
 Columns stay verbatim. TEXT stays a JSON string, so native JSON text
 (`chat_message`, `metadata`, `cogs_json`, the ACP payloads) is
 byte-preserved, and malformed content can never fail the export. INTEGER
-stays a number, and NULL stays null. The document holds no timestamps and
-no paths, so the same store content gives a byte-identical export under
+stays a number, and NULL stays null. Two columns are left out on purpose,
+because they only record insertion order: `message_nodes.row_id` and
+`prompt_history.id`. The document adds no capture time and no store path
+of its own; the times and the `working_directory` in it are the store's
+own columns. So the same store content gives a byte-identical export under
 any insertion order.
 
 The active chain is derived, never scanned: walk `main_chain_id` →
@@ -112,10 +119,14 @@ The active chain is derived, never scanned: walk `main_chain_id` →
   repeated `node_id` breaks the walk with the same flag.
 - Readers pair `assistant.tool_calls[]` with `role:"tool"` nodes by
   `tool_call_id`. `tool_call_update_json.status` is the authoritative
-  verdict. `tool_call_json.rawInput` and `inferenceToolName` fill gaps. An
-  update-only row (no tool node) synthesizes `tool-result:<id>`.
-- Off-chain `tool_call_state` rows are forest evidence only. They never
-  render (the abandoned-branch rule).
+  verdict. `inferenceToolName` names a result that has no call. `rawInput`
+  is parsed but not used.
+- A `tool_call_state` update row that no on-chain tool node consumed still
+  counts. When its call is on the chain, it fills that call's result.
+  Otherwise the structured reader emits an orphan result,
+  `tool-result:<id>`. So an update row from an abandoned branch does show
+  in `analyze`. It never shows in `show --transcript`, which renders no
+  tool results.
 - `user` counts only messages with `is_user_input` truthy: auto-"continue"
   and compaction payloads are not human turns. `assistant` counts every
   on-chain assistant message, `cache_keepalive` included. `Substantive`
