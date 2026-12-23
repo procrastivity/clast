@@ -8,8 +8,8 @@
 
 ## Overview
 
-Every verb shares one output posture: `--json` everywhere, one error
-shape, and the five exit codes of C2.4, with nothing added.
+Every verb shares one output posture: `--json` everywhere, one shape for
+errors with a code, and the five exit codes of C2.4, with nothing added.
 
 ---
 
@@ -30,11 +30,17 @@ fits none of these.
 
 ## Errors
 
-Every error is a `clasterr.Error{Code, Message}`, written through one
-`Render`:
+An error with a code is a `clasterr.Error{Code, Message}`, written to
+stderr through one `Render`:
 
 - Human mode: one stderr line, `clast: <verb>: <message>`.
 - `--json`: `{"error": {"code": "<code>", "message": "<message>"}}`.
+
+A plain error has no code. It prints one stderr line, `clast: <message>`,
+with no verb name and exits 2. It has no JSON form, so `--json` gives the
+same text line. Bad flags and arguments are plain errors, and so are some
+errors that a verb returns, for example
+`plumbing sessions --since bogus`.
 
 ### Verb-scoped codes
 
@@ -87,11 +93,14 @@ the surface:
   - `refusal.harness-targets-refused`
   - `not-found.harness-not-installed`
   - `validation.malformed-settings`
+  - `validation.skill-description`
 - LLM verbs:
   - `validation.llm-not-configured`
   - `validation.llm-api-key-missing`
   - `wake.llm-request-failed`, `brief.llm-request-failed`, `retro.llm-request-failed`
   - `wake.prompt-unavailable`, `brief.prompt-unavailable`, `retro.prompt-unavailable`
+  - The two `wake.` codes never end a run: wake skips the session and
+    shows the error in its stderr line ([LLM failures](llm-failures.md))
   - `retro.llm-partial`: some LLM requests failed, and the output on stdout is partial
 - Capture:
   - `capture.source-unavailable`: `capture --harness <name>` on absent or
@@ -121,8 +130,9 @@ additive `unavailable` field in `--json`, and it exits 0. A
 
 ## JSON output
 
-Every verb honors `--json` (C2.3). `OutputSchema` (C3.7) is filled only
-for the payloads that a skill or a flow parses:
+Every verb honors `--json` (C2.3). `OutputSchema` (C3.7) is filled for
+these payloads. A flow parses the shape documents. `sessions` and
+`whereami` have a schema although no flow calls them today:
 
 - `plumbing sessions`
 - `plumbing show`
@@ -130,6 +140,10 @@ for the payloads that a skill or a flow parses:
 - `plumbing asset`
 - the three shape documents: `plumbing wake`, `plumbing brief` and
   `plumbing retro` (step 1 of every flow)
+
+The schemas do not list every field that a session row can carry. These are
+emitted when set and are missing from the schemas: `cwd`, `incomplete`,
+`ended_interrupted`, `facts_version` and `transcript.artifact`.
 
 The other verbs emit stable-shaped JSON with no schema until a consumer
 exists (C3.7: never speculatively). These include `capture`, `stats`,

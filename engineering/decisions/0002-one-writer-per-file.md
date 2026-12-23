@@ -80,3 +80,14 @@ above. The artifact is the verbatim export, byte-identical for one
 revision on any machine, so concurrent captures cannot diverge on
 content; `session.json` differences are provenance and machine-local
 correlation. See the limits in [The amp source](../specs/amp-source.md).
+
+### 2026-12-22 - Breadcrumb appends are not atomic renames
+
+**Author**: Beau Simensen · **Approved by**: Beau Simensen
+
+This amendment replaces "Every write is atomic (temp file and rename). A
+sync tool never sees a torn document." That is true of every document
+that clast writes whole. It is not true of a breadcrumb: `breadcrumb`
+appends one line to this machine's own file, with a plain append. A sync
+tool can see that file before the last line is complete. The one-writer
+rule is unchanged, because no other machine appends to the file.

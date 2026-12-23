@@ -176,6 +176,8 @@ config.
 | `XDG_CONFIG_HOME` | Parent of the user override folder `clast/`. | `~/.config` |
 | `XDG_DATA_HOME` | Parent of the default journal `clast/journal`. | `~/.local/share` |
 | `XDG_CACHE_HOME` | Parent of the cache folder `clast/` (for example the retro summary cache). | `~/.cache` |
+| `TERM` | The value `dumb` turns the [progress line](../specs/progress-line.md) off. | - |
+| `COLUMNS` | The width of the progress line. | `80` |
 | `CLAST_JOURNAL_DIR` | Test seam only (C2.6). When set, it overrides `journal_dir` and the XDG default. | unset |
 | `CLAST_CLAUDE_SKILLS_DIR` | Test seam only (C2.6). Overrides `~/.claude/skills`. | unset |
 | `CLAST_CLAUDE_SETTINGS_PATH` | Test seam only (C2.6). Overrides `~/.claude/settings.json`. | unset |

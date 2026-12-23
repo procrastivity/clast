@@ -67,9 +67,11 @@ git common-dir and its identity remote:
   then registers the clone.
   - The slug defaults to the owning clone directory's basename.
     `--slug <name>` overrides it.
-  - An existing project at that slug with a different remote refuses
-    (`validation.slug-collision`).
-  - A ULID-shaped slug refuses (`validation.slug-ulid-shaped`).
+  - Any other project at that slug refuses
+    (`validation.slug-collision`), a keyless one too.
+  - A ULID-shaped `--slug` refuses (`validation.slug-ulid-shaped`).
+- **Outside a git repository** it fails with
+  `validation.not-a-git-repo`.
 
 The identity remote is `origin` unless `--identity-remote <name>` names
 another. The name is recorded in `identity_remote`.
@@ -85,8 +87,13 @@ The label comes from the label ladder
 ([ADR-0009](../decisions/0009-refuse-over-guess.md)). On ladder
 exhaustion `init` refuses (`validation.label-collision`), and
 `--label <name>` is the override. An explicit `--label` that collides
-refuses too, and the message suggests a free name. A ULID-shaped label
+refuses too, and the message suggests a free name. A ULID-shaped `--label`
 refuses (`validation.label-ulid-shaped`).
+
+The two ULID-shape checks cover the flags only. A folder name that has the
+shape is accepted as the default slug or label. This departs from
+[ADR-0009](../decisions/0009-refuse-over-guess.md) and is an open code
+item.
 
 Worktrees never register
 ([ADR-0010](../decisions/0010-worktrees-are-session-facts.md)): `init`
@@ -116,8 +123,9 @@ Neither mutates anything.
 All three run in a git directory (else `validation.not-a-git-repo`).
 `label` and `adopt` resolve the current clone on this machine by its
 common-dir. An unregistered directory refuses (`refusal.unknown-clone`,
-naming `clast init`). `relink` runs in the clone's new directory, which
-is not registered yet.
+naming `clast init`). A common-dir that is registered twice on this
+machine refuses (`refusal.ambiguous-locator`). `relink` runs in the
+clone's new directory, which is not registered yet.
 
 - **`label <new-label>`** renames this clone's label in
   `clones.<machine>.json`. The same label is a no-op. A label that

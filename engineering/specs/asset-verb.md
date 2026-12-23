@@ -8,11 +8,13 @@
 
 ## Overview
 
-`clast plumbing asset <path>` prints the resolved content of one asset. It
-is the verb through which every consumer reads prompts and flows: the LLM
-verbs and the projected skills alike
-([ADR-0011](../decisions/0011-assets-resolve-live.md)). The provenance of
-the content goes in `--json`.
+`clast plumbing asset <path>` prints the resolved content of one asset. The
+projected skills read prompts and flows through it
+([ADR-0011](../decisions/0011-assets-resolve-live.md)). The LLM verbs do not
+run the verb: they resolve the same assets in process, through
+`internal/prompt` and `internal/asset`. Both ways share one resolution
+chain, so an override applies to both. The provenance of the content goes in
+`--json`.
 
 **Related Documents**:
 

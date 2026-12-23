@@ -36,28 +36,35 @@ Wake curates the working set into journal entries.
 1. Get the working set with `clast plumbing wake --json`.
 2. For each session, in the order of the working set:
    1. Read `clast plumbing show <session> --transcript --max-turn-chars 2000`
-      and yesterday's breadcrumbs for the project.
-   2. Draft an entry with the wake-draft prompt pair, through
-      `plumbing asset`.
+      and the project's breadcrumbs of the session's own work day.
+   2. Draft an entry with the wake-draft prompt pair. The skill form reads
+      the pair through `plumbing asset`; the verb form resolves the same
+      assets [in process](asset-verb.md).
    3. The user, or the agent's judgment in a harness, accepts, edits,
       dismisses or skips the draft. Optionally, decision, common-issue and
       workflow sections are promoted into the entry body.
    4. Accept writes through `plumbing curate`. Dismiss writes through
-      `plumbing dismiss`.
+      `plumbing dismiss`, which refuses a session that has an entry
+      ([Curation](curation.md)).
 3. A summary closes the run.
 
 A stale session is offered for re-curation, never revoked
-([Curation](curation.md)). No-op classification never appears in wake,
+([Curation](curation.md)). It has an entry, so it cannot be dismissed. The
+interactive verb then prints "cannot dismiss" and counts the session as
+skipped. No-op classification never appears in wake,
 because capture does it.
 
 `--since <-Nd|-Nw|all>` sets the working-set window for one run, in both
 auto and interactive runs. Without the flag, the `since` config key sets it.
-The breadcrumbs that a draft reads stay at `yesterday`.
+The window does not change which breadcrumbs a draft reads: they are always
+those of the session's own work day, which is its `started_at` under
+`day_cutoff` ([Locators](locators.md#day-and-duration-grammar)).
 
 **Interactive mode (verb form).** Each draft shows with a number menu:
 accept, edit, dismiss, skip. Edit asks for a one-line feedback description,
 generates the draft again with the feedback in the request, and returns to
-the same menu.
+the same menu. A draft that fails to generate skips the session with a
+stderr diagnostic, as in auto mode.
 
 **Auto mode** (verb: `--auto`; skill: the auto section of the flow) is
 non-interactive:
@@ -129,6 +136,8 @@ endpoint call is made.
 | `retro.default_day` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: `today`, `yesterday` or `-Nd` |
 | A bad `--since` value (`wake`, `brief`) | plain error (exit 2) | Fix the flag |
 | A bad `since` config value (`wake`, `brief`) | `validation.config` | Fix the key |
+| `brief <project>` names no registered project | `validation.unknown-locator` | Run `clast projects` for the slugs |
+| A bad `wake.auto_min_chars` value (`wake`) | plain error (exit 2) | Fix the key |
 | One retro LLM request still fails after its retries | `retro.llm-partial` (exit 1) | Rerun: failures are never cached, so a rerun asks only for the failed items |
 
 `retro.default_day` refuses a `YYYY-MM-DD` date, because a fixed date in a
@@ -149,3 +158,4 @@ counts the failures and says to rerun.
 | 1 | 2026-09-11 | The three shape flows |
 | 2 | 2026-12-03 | Retro skips and reports a failed LLM request (`retro.llm-partial`) |
 | 3 | 2026-12-17 | `--since` on `wake` and `brief`; `retro.default_day` |
+| 4 | 2026-12-22 | A wake draft reads the breadcrumbs of the session's own day, not yesterday's |

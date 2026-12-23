@@ -2,7 +2,7 @@
 
 Curate the working set of captured sessions (plus any stale curated ones)
 into durable journal entries. For each session in scope, draft an entry
-from its transcript and the previous day's breadcrumbs, then let the
+from its transcript and the breadcrumbs of its own day, then let the
 user (or, in auto mode, a deterministic length guard) decide whether it
 is written, dismissed, or left for later.
 
@@ -25,11 +25,14 @@ returned it:
 
 1. Run `clast plumbing show <session> --transcript --max-turn-chars 2000`
    to read the session's transcript, capped so it fits a prompt budget.
-2. Run `clast plumbing breadcrumbs --day yesterday --project <slug>` for
-   the session's frozen project (its `project.slug`), to read the notes
-   the user left the day before. A projectless session (no `project` on
-   the working-set row) has no project to scope breadcrumbs to — skip
-   this call for it and pass no breadcrumbs into §3.
+2. Run `clast plumbing breadcrumbs --day <day> --project <slug>` for the
+   session's frozen project (its `project.slug`), to read the notes the
+   user left on the session's own work day. `<day>` is the date in the
+   session's `started_at` as written there, or the date before it when the
+   clock time is earlier than the `day_cutoff` config key (shipped as
+   `04:00`; the payload does not carry it). A projectless session (no
+   `project` on the working-set row) has no project to scope breadcrumbs to
+   — skip this call for it and pass no breadcrumbs into §3.
 
 ## §3 — Draft an entry
 
@@ -52,7 +55,9 @@ in the `entry.md` shape `plumbing curate` accepts.
 - **Edit** — take the requested changes as feedback, regenerate the
   draft (§3) incorporating them, and return to this decision.
 - **Dismiss** — run `clast plumbing dismiss <session> --reason <text>`
-  and move to the next session. Nothing is written.
+  and move to the next session. No entry is written. `dismiss` refuses a
+  session that already has an entry (`validation.curated`), so a stale
+  session cannot be dismissed: skip it instead.
 - **Skip** — write nothing and move to the next session; the session
   stays in whatever state it was in (uncurated, or stale-curated),
   available to curate later.
@@ -73,7 +78,7 @@ A stale session (already curated, transcript grown since) walks through
 calls the same `clast plumbing curate <session>`, which re-curates in
 place — this is re-curation, not revocation: a stale session that is
 skipped or left alone keeps its existing entry untouched, it does not
-lose it.
+lose it. Dismiss is not available for it (§4).
 
 ## §7 — Close the run
 
@@ -82,9 +87,11 @@ skipped, report a summary: sessions curated, dismissed, and skipped,
 across however many projects were touched, plus counts of anything
 promoted.
 
-*Non-normative (verb form):* the recorded-time header on each draft, the
-edit/accept/dismiss/skip retry menu's exact shape, and how draft
-generation time is reported are this form's own presentation.
+*Non-normative (verb form):* the header on each draft
+(`== Session i/n: <project> (<dir>, <day>) ==`), the edit/accept/dismiss/skip retry menu's
+exact shape, and the elapsed time on the status line are this form's own
+presentation. When a dismiss is refused, the verb prints "cannot dismiss"
+and counts the session as skipped.
 
 *Non-normative (skill form):* presenting the §4/§5 decisions as an
 interactive multi-select question, and the exact wording of the

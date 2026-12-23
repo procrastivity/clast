@@ -22,6 +22,8 @@ it there.
   it refuses (`refusal.unknown-clone`), naming `--global` and
   `clast init` as the two outs
   ([ADR-0009](../decisions/0009-refuse-over-guess.md)).
+- Outside a git repository, without `--global`, it fails with a plain
+  error (exit 2) that has no code.
 - `--global` writes a global crumb (`slug: null`), whatever the cwd.
 
 *Alternative:* keep the whole breadcrumb pair under plumbing. Rejected: a
@@ -34,11 +36,15 @@ for daily use, which defeats the namespace's point.
 
 - `--day <day>` picks the day bucket (default `today`; the day grammar
   is in [Locators](locators.md)). It reads every machine's
-  `YYYY-MM-DD.*.jsonl` file for that bucket
-  ([ADR-0002](../decisions/0002-one-writer-per-file.md)).
+  `YYYY-MM-DD.*.jsonl` files for that date and for the next one
+  ([ADR-0002](../decisions/0002-one-writer-per-file.md)). A note written
+  after midnight and before `day_cutoff` is in the next date's file but
+  belongs to this day.
 - `--project <slug>` lists only that project's crumbs.
 - `--global` lists only global (`slug: null`) crumbs.
-- With neither flag, it lists every crumb in the bucket.
+- With neither flag, it lists every crumb in the bucket. The two flags do
+  not combine (exit 2).
+- It skips a line that does not parse, and says nothing about it.
 
 ## Data Schema
 

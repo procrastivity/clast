@@ -38,6 +38,10 @@ this.
 
 - Capture auto-dismisses only a session with no curation state yet. A
   user's dismissal or entry is never touched.
+- The check runs only when capture copies a transcript: a new session or a
+  changed one. So a no-op session that the user undismissed stays
+  `captured` until its transcript changes. Turning `auto_dismiss_noop` on
+  does not dismiss sessions that are already captured.
 - When a session with capture's own `auto:no-op` dismissal grows
   substantive, a later capture retracts that dismissal: the session goes
   back to `captured`. The reason is reserved to capture, so a user's
@@ -69,7 +73,12 @@ changed", and an archive flip or a rename cannot stale a curation.
 - A recorded fingerprint stays reproducible offline from the stored
   artifact.
 
-The amp export is the one such format today. It churns `v`, `updatedAt`,
+Two formats use a projection today: `amp-export` and `devin-export-v1`.
+For `devin-export-v1`, `lines` is the `message_nodes` count, and the
+projection is in
+[The devin source](devin-source.md#freshness-is-the-fingerprint-recomputed).
+
+The amp export churns `v`, `updatedAt`,
 `archived`, `pinned`, `title`, `lkas` and `readAt` without a single
 message changing. For `amp-export`:
 
@@ -134,8 +143,10 @@ would land in every flow's error handling.
 ### `dismiss` and `undismiss` are state transitions
 
 - `dismiss <session>` takes `--reason <text>` (default `"manual"`).
-  - It refuses a curated session (`validation.curated`): the entry would
-    be orphaned, and clast has no delete verb.
+  - It refuses a curated session (`validation.curated`), stale or not: the
+    entry would be orphaned, and clast has no delete verb. It refuses the
+    same way when `entry.md` exists without `curation.json`, which a crash
+    inside `curate` can leave.
   - It refuses the reason `auto:no-op`, which is reserved to capture
     (`validation.reserved-reason`).
   - Dismissing an already-dismissed session succeeds and replaces its

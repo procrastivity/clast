@@ -1,4 +1,4 @@
-Reach for wake when the user wants recent Claude Code sessions turned into
+Reach for wake when the user wants recent agent sessions turned into
 durable journal entries: catching up on yesterday's (or older) work,
 closing out a backlog of uncurated sessions, or explicitly asking to
 curate. It is the write side of the journal — a session becomes an entry

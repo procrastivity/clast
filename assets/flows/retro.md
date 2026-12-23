@@ -27,11 +27,11 @@ a recorded working directory groups as `<basename> (unregistered)` — the
 full path in place of the basename when two directories share one — so
 an unregistered clone still reads as its own project.
 
-Every session and entry row carries `duration_s`, `subagents`, `noise`
-and `noise_reason`. Take `noise` as given; do not recompute it. A session
-is noise when it is dismissed, not substantive, or has at most one user
-prompt and was either interrupted or shorter than 15 seconds — the
-payload has already applied that rule.
+Every session and entry row carries `duration_s`, `subagents` and `noise`,
+and a noise row also carries `noise_reason`. Take `noise` as given; do not
+recompute it. A session is noise when it is dismissed, not substantive, or
+has at most one user prompt and was either interrupted or shorter than 15
+seconds — the payload has already applied that rule.
 
 A row may also carry `refs`: the forge links found in that session's
 transcript, each with a short `ref` (`!N` for a GitLab MR, `#N` for a
@@ -52,7 +52,9 @@ about the window:
 - `{{project}}`: the group's `project` (`(no project)` for the
   no-project bucket).
 - `{{day}}`: the session's own day (the top-level `day` when the window
-  is a single day).
+  is a single day). Rows carry no day: in a wider window it is the date in
+  `started_at` as written there, or the date before it when the clock time
+  is earlier than the `day_cutoff` config key (shipped as `04:00`).
 - `{{started_at}}`: `started_at`, in UTC RFC 3339.
 - `{{session_id}}`: `session_id`.
 - `{{title}}`: `title`.
@@ -114,6 +116,8 @@ Render the document in this shape, as this flow's output:
   - A summary with no `Driver:`/`Kind:` header (an older summary): the
     entry title on the bullet, with the trimmed summary nested under it.
   - An uncurated session: its state, in parentheses.
+  - A stale session is marked: ` (stale)` after a title, or `, stale`
+    after a state.
 
   No session id or date in any heading, and no separate sessions list.
 - The project's breadcrumbs after its days, under `**Breadcrumbs**`.
@@ -192,13 +196,14 @@ or `Kind: research` (and older summaries, as human work), in start order.
 
 - No such card: the day gets no digest.
 - One card: the card is the digest, with no LLM call.
-- Two or more: merge them with the day-digest prompt pair, resolved
-  through `plumbing asset`: `prompts/retro-day-digest-system.md` and
+- Two or more: merge them with the day-digest prompt pair, resolved through
+  `plumbing asset`: `prompts/retro-day-digest-system.md` and
   `prompts/retro-day-digest-user.md`. Fill `{{project}}` with the
-  registered slug, or the full working directory for an unregistered
-  group, never the display name; fill `{{day}}`, and `{{cards}}` with one
-  block per card: `[<short id>] driver: <d>, kind: <k>`, the headline,
-  then one `Open: <item>` line per Open item.
+  registered slug, or the full working directory for an unregistered group
+  (the `cwd` of its rows), never the display name; fill `{{day}}`, and
+  `{{cards}}` with one block per card:
+  `[<short id>] driver: <d>, kind: <k>`, the headline, then one
+  `Open: <item>` line per Open item.
 
 The answer is one item per line: `- [<id>,…] [🤖 ]<text>`. Keep 🤖 only
 when every merged card is agent-driven. When an answer leaves out any
@@ -240,8 +245,11 @@ this level.
 *Non-normative (verb form):* each day digest is cached under
 `$XDG_CACHE_HOME/clast/retro/digest/`, keyed by that day's rendered
 prompt, so a closed day is not sent again when a later, wider window
-contains it. The window pass is cached under `…/retro/rollup/` and runs
-again only when the window or a digest changes.
+contains it. The window pass is cached under `…/retro/rollup/`, keyed by
+its own rendered prompt. The days in that prompt are the days that have a
+digest or a review, so widening the window over empty days asks for
+nothing new. An answer without a section heading is not cached, so the
+next run asks again.
 
 *Non-normative (verb form):* a failed day digest shows one bullet per
 card, with a failed session's title as its text. A failed window pass

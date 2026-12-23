@@ -56,8 +56,9 @@ is filled.
 `--transcript` renders the turns instead, through the renderer that the
 session's `transcript.format` selects
 ([ADR-0005](../decisions/0005-store-bytes-not-semantics.md),
-[Session sources](../architecture/sources.md)). This is the one sanctioned
-transcript read ([ADR-0004](../decisions/0004-defer-the-cache.md)). With
+[Session sources](../architecture/sources.md)). It is the only query verb
+that opens a transcript ([ADR-0004](../decisions/0004-defer-the-cache.md));
+outside this namespace, [analyze](analyze-transcripts.md) does too. With
 `--transcript`, `--json` emits `{turns}`. `--max-turn-chars <n>` caps the
 text of each turn at that many runes, for prompt budgets
 ([ADR-0013](../decisions/0013-shapes-one-flow-two-forms.md)).
@@ -84,8 +85,8 @@ almost nothing, and it is the quick check that the journal is healthy.
 - the machine
 
 It is the debugging face of `registry.ResolveCurrentClone`, the same
-resolution that `init` and capture use. Flows use it to scope before
-`sessions --project`. `--json` has a filled schema.
+resolution that `init` and capture use. No flow calls it. `--json` has a
+filled schema.
 
 ### The shape document verbs
 
@@ -140,8 +141,9 @@ that has one, and the breadcrumbs of the window.
   `--days 15` is `--since -14d`. The two flags do not combine.
 - `all` is not accepted. The window is anchored to a fixed day, never to
   now, and breadcrumbs have no unbounded reader.
-- Each session row carries derived facts: `duration_s`, `subagents`,
-  `noise` and `noise_reason` (dismissed, not substantive, or interrupted).
+- Each session row carries derived facts: `duration_s`, `subagents` and
+  `noise`. `noise_reason` (dismissed, not substantive, or interrupted) is
+  present only when `noise` is true.
   Session and entry rows also carry the `refs` of `session.json` when
   capture found any.
 - A project that only a breadcrumb names still gets its own group. A
@@ -164,7 +166,13 @@ The summary cache belongs to the `retro` verb form, never to this verb
 | `show` on a format with no renderer in this build | `validation.unknown-transcript-format` | Use a build that has the source |
 | `whereami`, or `plumbing brief` with no `<project>`, in an unregistered cwd | `refusal.unknown-clone`, naming `clast init` | Run `clast init` |
 | `whereami`, or `plumbing brief` with no `<project>`, outside a git repository | `validation.not-a-git-repo` | Run it inside a clone, or name the project |
+| `show` with a prefix that matches no session | `not-found.session` | List the names with `plumbing sessions` |
+| `show` with a prefix that matches several sessions | `validation.ambiguous-locator` | Use a longer prefix |
+| `plumbing brief <project>` names no registered project | `validation.unknown-locator` | List the slugs with `plumbing projects` |
+| `sessions --state` with an unknown state | `validation.unknown-state` | Use `captured`, `curated` or `dismissed` |
+| `sessions --harness` with an unknown source | `validation.unknown-harness` | Use an implemented source |
 | `plumbing retro` with a bad `retro.default_day` | plain error (exit 2) | Fix the key |
+| A bad `since` config value (`sessions`, `plumbing wake`, `plumbing brief`) | plain error (exit 2) | Fix the key |
 
 ---
 

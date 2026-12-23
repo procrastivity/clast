@@ -45,3 +45,14 @@ again and writes it into `session.json`.
   [session sources](../architecture/sources.md).
 
 ## Amendments
+
+### 2026-12-22 - The capture verb computes `refs`
+
+**Author**: Beau Simensen · **Approved by**: Beau Simensen
+
+This amendment replaces "the source computes every derived fact" for one
+fact. The capture verb computes `refs`, the forge links of a session. It
+scans the raw bytes of the committed transcript copies, main and
+subagent, so one scan serves every source's format. The source still
+computes the facts that need the harness format. The journal still stores
+the harness's bytes unchanged.

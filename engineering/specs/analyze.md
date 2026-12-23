@@ -92,16 +92,21 @@ Analyze never calls the LLM. It reads summaries from the retro cache
 under `$XDG_CACHE_HOME/clast/retro/` and never writes it. A session with
 an entry but no cached summary shows "not summarized — run
 `clast retro <day>`". A missing `llm.model` setting makes every lookup
-miss: the page shows the hint, and the verb does not fail.
+miss: the page shows the hint, and the verb does not fail. Retro never
+summarizes a noise session, so the hint never clears for a noise session
+that has an entry.
 
 ## Data Schema
 
 ### The retro cache key
 
-Analyze must compute the same cache key as retro. No verb imports
-another verb's package, so the cache code lives in `internal/retrocache`,
-below both verbs. It holds `Dir`, `Fingerprint`, `Get`, `Put`, `Entry`,
-`EntryFor` and `EntryKey`.
+Analyze must compute the same cache key as retro. It does not import the
+retro verb form (`retroverb`), so the cache code lives in
+`internal/retrocache`, below both verbs. It holds `Dir`, `Fingerprint`,
+`Get`, `Put`, `Entry`, `EntryFor` and `EntryKey`.
+
+Analyze does import the plumbing document package `verbs/retro`, for the
+sessions of the window. The package it must not import is `retroverb`.
 
 - `Entry` takes plain fields, not a retro row type. Retro and analyze both
   build it with `EntryFor`, so the two verbs cannot key one session

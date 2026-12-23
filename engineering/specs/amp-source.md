@@ -88,8 +88,9 @@ truth. When it is absent, corrupt or for another scope, the run does a
 full rescan from the 2025-01-01 history floor. The scope is the smallest
 non-secret evidence that separates progress:
 
-- the active user from `accounts.json`, else a digest of `AMP_API_KEY`,
-  else a stat fingerprint of the credential files
+- the active user of each server in `accounts.json`, plus a digest of
+  `AMP_API_KEY` when it is set; only when there is neither, a stat
+  fingerprint of the credential files
 - plus the `installationID` from `device-id.json`
 - plus the journal root of the run
 
@@ -105,6 +106,10 @@ it:
 - a clean empty `id:` page
 - a terminal verdict: the thread does not exist, the id is invalid, or
   the export is quarantined over the byte cap
+
+The first two verdicts settle an id only when `Capture` meets them. When
+`Correlate` meets one first, the id stays pending until a later sweep gets
+a clean empty `id:` page. The byte-cap verdict settles in both.
 
 Capture success deliberately does not settle an id. The artifact is
 staged, and `session.json` may never commit. The pending lane heals that
@@ -144,8 +149,54 @@ session. Only these can replace it:
 
 Exports are append-only, so a shorter or not-ahead read proves a partial
 or stale read. The staged bytes are discarded, the refusal is disclosed,
-and the id stays owed for the next sweep. A failed export retries at most
-3 times, with waits of 3s and 7s.
+and the id stays owed for the next sweep.
+
+`Capture` makes at most 3 export attempts, with waits of 3s and 7s between
+them. It tries again after a failed fetch, and also after an export that
+the completeness check calls incomplete. A terminal error is not tried
+again. `Correlate` makes one attempt; when it fails, the next sweep tries
+again.
+
+## Completeness of one export
+
+`Completeness` gives each export one of three verdicts:
+
+| Verdict | When | Result |
+|---|---|---|
+| retry | no messages; a missing or non-contiguous `messageId`; an assistant message without a `complete` state; the thread reports `idle` at a message that the export lacks | fetched again, up to the attempt limit |
+| flag | the thread's last known state is not `idle` (the agent is mid-turn) | captured at once, with a diagnostic |
+| ok | everything else; an old export has no last known state, so the structural checks alone decide | captured |
+
+When the attempts run out on a retry verdict, the last export is captured
+with the diagnostic. In both cases `session.json` gets `incomplete: true`,
+which lets a later read of the same revision repair it.
+
+## Correlation
+
+A thread can come from any machine, so amp's evidence for a working
+directory is the thread's creation environment. The result is empty, and
+the session projectless, when one of these holds:
+
+- this machine has no amp installation id (no export is fetched)
+- the thread has no creation environment, or its executor is `virtual` or
+  `sandbox`
+- the thread's installation id is not this machine's
+- the thread's hostname differs from this machine's; an absent or
+  unreadable hostname vetoes nothing
+
+Otherwise the directory is the environment's `workingDirectory`, else the
+URI of its first tree. Only a local `file://` URI with an absolute path
+counts.
+
+## Facts
+
+- `started_at` is the thread's `created`, and `last_active_at` is its
+  `updatedAt`.
+- `counts.user` counts user messages that have a text block and no tool
+  result. `counts.assistant` counts every assistant message.
+- `substantive` means at least one assistant message.
+- `branch` is always empty, because the export names a commit, not a
+  branch.
 
 ## Error Handling
 
@@ -155,7 +206,8 @@ and the id stays owed for the next sweep. A failed export retries at most
 | Credentials absent | runs the transport and takes the CLI's verdict | `capture.source-unavailable`, naming the credential probe |
 | Auth rejected | one `capture: amp: …` stderr line plus an `unavailable` row in `--json`; exit 0 | `capture.source-unavailable` |
 | Malformed export | a per-item stderr diagnostic naming the thread; exit 0; nothing commits; the id stays pending; a healthy sibling still captures | the same |
-| Journal or write failure | `internal.capture`, exit 4; fatal, never a source failure | the same |
+| Staged copy cannot be written | a per-item stderr diagnostic; exit 0; the id stays pending ([Capture](capture.md#error-handling)) | the same |
+| Other journal write failure | `internal.capture`, exit 4; fatal, never a source failure | the same |
 | Unknown `--harness` name | — | `validation.unknown-harness` naming the implemented set, before config is read |
 
 ## Sweep latency
@@ -167,7 +219,8 @@ itself, which matters to cron, the worst case is the call structure times
 the per-call ceiling:
 
 - Enumeration: at most one search call per 7-day window between the floor
-  and tomorrow (about 96 for a first scan, 1–2 for a daily catch-up), plus
+  and tomorrow (one per week since 2025-01-01 for a first scan, 1–2 for a
+  daily catch-up), plus
   bounded subdivision (at most 1 + 2 + 4 calls per capped day), plus one
   `threads list`, plus one `id:` lookup per pending id. Each call takes
   at most 30s.
@@ -190,9 +243,9 @@ to its per-call ceiling slows the run linearly and never stalls it.
   at a bounded re-check cost per sweep.
   `TestCommandAmpCappedPageConvergesThroughPending` drives 107
   equal-stamp threads through it.
-- **More than 500 threads** exceeds the `threads list` page that
-  corroboration can read. The pass is skipped with a diagnostic, and the
-  miss-queue safety net is gone. Windowed search alone carries the
+- **500 threads or more** fills the `threads list` page that corroboration
+  can read, so the page may be cut. The pass is skipped with a diagnostic,
+  and the miss-queue safety net is gone. Windowed search alone carries the
   enumeration, which it already did; `list` was only a cross-check.
 - **Equal-millisecond `updatedAt` stamps** dedupe to the freshest row and
   emit in `(ModTime, NativeID)` order. A stamp tied exactly at the

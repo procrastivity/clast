@@ -13,15 +13,16 @@ and the [progress line](../specs/progress-line.md).
 - `SetStream` answers with SSE, `SetStreamRaw` with raw SSE bytes, and
   `SetDelay` adds delays before the first byte and between chunks. The
   default mode answers plain JSON.
-- The stub cannot send `text/event-stream; charset=utf-8` or SSE with a non-2xx
-  status. The tests that need those use a local `httptest.NewServer`.
+- `SetStream` and `SetStreamRaw` always send status 200 and a plain
+  `text/event-stream`. A scripted `Reply` can send another status, a header
+  such as `text/event-stream; charset=utf-8`, and an SSE body.
 
 ## Rules for tests
 
 - `internal/llm` tests inject the sleep and the jitter, so no test waits for
   real backoff.
 - Test configs that use a failing stub outside `internal/llm` set
-  `retries: 0`.
+  `retries: 0`. A test of the retry behavior itself sets `retries: 1`.
 - `TestTimeout_LongStreamNotCut` uses a total limit of 5s, not 1s. The total
   limit also covers the dial, and one loopback stall of about 1s on the WSL2
   development machine failed a 1s version. The test still proves that the
@@ -34,12 +35,15 @@ stalled for about 1.03s. 900 targeted runs gave no failure. The likely cause
 is a SYN retransmit on WSL2 loopback; this is not proven. A test with a tight
 time bound can flake for this reason.
 
-## The progress line has no test seam
+## Verb tests cannot see the progress line
 
-The reporter is nil in every unit test and e2e test, and `internal/progress`
-has no writer seam that verb tests can reach. Probes with `script` against the
-stub, and smoke runs against a live endpoint, are the only evidence for the
-verb wiring.
+`internal/progress/progress_test.go` tests the reporter directly, through an
+unexported constructor that takes a writer. Verb tests cannot reach it. Some
+`wakeverb` and `retroverb` tests run a live reporter over `/dev/null`, which
+proves that the other output does not change, not what the line shows. The
+reporter is off in the e2e tests. Probes with `script` against the stub, and
+smoke runs against a live endpoint, are the only evidence for the verb
+wiring.
 
 - No unit test and no e2e test fails when the verb wiring is removed
   (`Status`, `Clear`, or the observer). A possible fix is an exported test
