@@ -140,7 +140,7 @@ func TestRunInteractive_Accept_NoPromotions_WritesEntry(t *testing.T) {
 	}
 
 	streams := &iostreams.Streams{In: strings.NewReader("1\n4\n"), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestRunInteractive_Skip_WritesNothing(t *testing.T) {
 	}
 
 	streams := &iostreams.Streams{In: strings.NewReader("4\n"), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestRunInteractive_Dismiss_WritesDismissal(t *testing.T) {
 	}
 
 	streams := &iostreams.Streams{In: strings.NewReader("3\n"), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestRunInteractive_Edit_RegeneratesWithFeedbackThenAccepts(t *testing.T) {
 	// (Accept) -> "4" (no more promotions).
 	stdin := "2\nplease shorten the goal section\n1\n4\n"
 	streams := &iostreams.Streams{In: strings.NewReader(stdin), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -291,7 +291,7 @@ func TestRunInteractive_Edit_EOFDuringFeedbackPrompt_SkipsSession(t *testing.T) 
 
 	// "2\n" (Edit) leaves nothing for the feedback-line read: EOF.
 	streams := &iostreams.Streams{In: strings.NewReader("2\n"), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestRunInteractive_Dismiss_StaleCuratedSession_RefusalIsPerSessionNotFatal(
 	// freshKey (10:00). "3" (Dismiss, refused -> skip) for the stale row,
 	// then "1"/"4" (Accept, no promotions) for the fresh one.
 	streams := &iostreams.Streams{In: strings.NewReader("3\n1\n4\n"), Out: &bytes.Buffer{}, Err: errOut}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, fx.Root(), mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v, want nil — a stale-dismiss refusal must not abort the run", err)
 	}
@@ -398,7 +398,7 @@ func TestRunInteractive_EOF_StopsRunEarly(t *testing.T) {
 
 	errOut := &bytes.Buffer{}
 	streams := &iostreams.Streams{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: errOut}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -455,7 +455,7 @@ func TestRunInteractive_TwoSessions_AcceptThenSkip(t *testing.T) {
 	}
 
 	streams := &iostreams.Streams{In: strings.NewReader("1\n4\n4\n"), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, fx.Root(), mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, fx.Root(), mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -481,7 +481,7 @@ func TestRunInteractive_Promotion_FoldsSectionIntoEntry(t *testing.T) {
 
 	stdin := "1\n1\nuse postgres\nchose postgres over sqlite\n4\n"
 	streams := &iostreams.Streams{In: strings.NewReader(stdin), Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+	summary, err := wakeverb.RunInteractive(context.Background(), streams, root, mustCutoff(t), rows, client, "framework")
 	if err != nil {
 		t.Fatalf("RunInteractive: %v", err)
 	}
@@ -533,7 +533,7 @@ func TestRunInteractive_WithReporter_OutputUnchanged(t *testing.T) {
 		client := mustClient(t, stub.URL())
 		errBuf := &bytes.Buffer{}
 		streams := &iostreams.Streams{In: strings.NewReader("2\nshorter\n4\n"), Out: &bytes.Buffer{}, Err: errBuf}
-		summary, err := wakeverb.RunInteractive(ctx, streams, root, mustCutoff(t), journal.Day("2026-09-10"), rows, client, "framework")
+		summary, err := wakeverb.RunInteractive(ctx, streams, root, mustCutoff(t), rows, client, "framework")
 		if err != nil {
 			t.Fatalf("RunInteractive: %v", err)
 		}

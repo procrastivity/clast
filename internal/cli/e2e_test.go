@@ -7161,18 +7161,23 @@ func TestSeal_CrossFormParity_WakeAutoConsumesExactlyThePlumbingFacts(t *testing
 	if err != nil {
 		t.Fatalf("ParseCutoff: %v", err)
 	}
-	today := cutoff.DayOf(time.Now())
-	yesterday, err := today.AddDays(-1)
+	// Days before the run, so "yesterday" is not the session's day.
+	sessionDay, err := cutoff.DayOf(time.Now()).AddDays(-5)
 	if err != nil {
 		t.Fatalf("AddDays: %v", err)
+	}
+	yesterday, err := journal.ParseDay("yesterday", cutoff)
+	if err != nil {
+		t.Fatalf("ParseDay: %v", err)
 	}
 
 	key := journal.SessionKey{Harness: "claude", NativeID: "parity-01"}
 	proj := journal.SessionProject{ID: "p-parity", Slug: "parity", Clone: "c1", Label: "dev", Path: "/dev"}
-	fx.Captured(string(today), key, journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "s-parity"}, noonOn(t, today)).
-		WithProject(string(today), key, proj).
-		WithTranscript(string(today), key, []byte(`{"type":"user","uuid":"u1","message":{"content":"xyzzy-parity-marker: a distinctive line only the real transcript carries"}}`+"\n"))
-	fx.Breadcrumb("framework", noonOn(t, yesterday), &proj.Slug, "plugh-parity-crumb: a distinctive breadcrumb only yesterday's note carries")
+	fx.Captured(string(sessionDay), key, journal.TranscriptFingerprint{Format: "claude-jsonl", Lines: 1, SHA256: "s-parity"}, noonOn(t, sessionDay)).
+		WithProject(string(sessionDay), key, proj).
+		WithTranscript(string(sessionDay), key, []byte(`{"type":"user","uuid":"u1","message":{"content":"xyzzy-parity-marker: a distinctive line only the real transcript carries"}}`+"\n"))
+	fx.Breadcrumb("framework", noonOn(t, sessionDay), &proj.Slug, "plugh-parity-crumb: a distinctive breadcrumb only the session day's note carries")
+	fx.Breadcrumb("framework", noonOn(t, yesterday), &proj.Slug, "frobozz-other-day-crumb: a note from the day before the run")
 
 	env := []string{"CLAST_JOURNAL_DIR=" + fx.Root()}
 
@@ -7203,8 +7208,8 @@ func TestSeal_CrossFormParity_WakeAutoConsumesExactlyThePlumbingFacts(t *testing
 	locator := row.Harness + "-" + row.SessionID
 
 	// §2 raw: the transcript flows/wake.md §2 says to read, capped at
-	// --max-turn-chars 2000, plus yesterday's breadcrumbs for the
-	// session's own project.
+	// --max-turn-chars 2000, plus the session's own project's
+	// breadcrumbs on the session's own work day.
 	showJSON := run(t, env, "plumbing", "show", locator, "--transcript", "--max-turn-chars", "2000", "--json")
 	if showJSON.exitCode != 0 {
 		t.Fatalf("plumbing show --transcript --json: exit=%d, want 0; stderr=%q", showJSON.exitCode, showJSON.stderr)
@@ -7221,7 +7226,7 @@ func TestSeal_CrossFormParity_WakeAutoConsumesExactlyThePlumbingFacts(t *testing
 		t.Fatalf("plumbing show turns = %+v, want the fixture's own transcript text", showPayload.Turns)
 	}
 
-	crumbsJSON := run(t, env, "plumbing", "breadcrumbs", "--day", "yesterday", "--project", row.Project.Slug, "--json")
+	crumbsJSON := run(t, env, "plumbing", "breadcrumbs", "--day", string(sessionDay), "--project", row.Project.Slug, "--json")
 	if crumbsJSON.exitCode != 0 {
 		t.Fatalf("plumbing breadcrumbs --json: exit=%d, want 0; stderr=%q", crumbsJSON.exitCode, crumbsJSON.stderr)
 	}
@@ -7263,5 +7268,8 @@ func TestSeal_CrossFormParity_WakeAutoConsumesExactlyThePlumbingFacts(t *testing
 	}
 	if !strings.Contains(userContent, "plugh-parity-crumb") {
 		t.Errorf("wake --auto's own LLM request user content = %q, want it to carry plumbing breadcrumbs' exact text", userContent)
+	}
+	if strings.Contains(userContent, "frobozz-other-day-crumb") {
+		t.Errorf("wake --auto's own LLM request user content = %q, want no breadcrumb from another day", userContent)
 	}
 }

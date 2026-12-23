@@ -57,15 +57,16 @@ const maxTurnChars = 2000
 const unprojectedLabel = "(no project)"
 
 // Draft implements flows/wake.md §2 (read the session's context: its
-// transcript at --max-turn-chars 2000, plus yesterday's breadcrumbs for
-// its frozen project — skipped entirely for a projectless session, §2's
-// own stated case) and §3 (render the wake-draft prompt pair and call the
-// endpoint), returning the assistant's completion verbatim. yesterday is
-// resolved once by the caller (journal.ParseDay("yesterday", cutoff)) —
-// the flow's own literal "--day yesterday" token, not relative to the
-// session's own day.
-func Draft(ctx context.Context, root string, cutoff journal.Cutoff, yesterday journal.Day, item journal.WalkItem, client *llm.Client) (string, error) {
-	return draft(ctx, root, cutoff, yesterday, item, client, "")
+// transcript at --max-turn-chars 2000, plus the breadcrumbs of the
+// session's own work day for its frozen project — skipped entirely for a
+// projectless session, §2's own stated case) and §3 (render the wake-draft prompt pair and call the
+// endpoint), returning the assistant's completion verbatim. The day
+// is cutoff.DayOf(started_at), the bucket every query verb files the
+// session under, never a day relative to when wake runs: the working set
+// reaches back weeks, and the prompt presents these notes as the
+// session's own.
+func Draft(ctx context.Context, root string, cutoff journal.Cutoff, item journal.WalkItem, client *llm.Client) (string, error) {
+	return draft(ctx, root, cutoff, item, client, "")
 }
 
 // DraftWithFeedback implements flows/wake.md §4's Edit path: "take the
@@ -83,15 +84,15 @@ func Draft(ctx context.Context, root string, cutoff journal.Cutoff, yesterday jo
 // must be non-empty; interactive.go's own Edit case never calls this
 // with an empty string (an empty feedback line still counts as "no
 // changes requested" there, not as a call here).
-func DraftWithFeedback(ctx context.Context, root string, cutoff journal.Cutoff, yesterday journal.Day, item journal.WalkItem, client *llm.Client, feedback string) (string, error) {
-	return draft(ctx, root, cutoff, yesterday, item, client, feedback)
+func DraftWithFeedback(ctx context.Context, root string, cutoff journal.Cutoff, item journal.WalkItem, client *llm.Client, feedback string) (string, error) {
+	return draft(ctx, root, cutoff, item, client, feedback)
 }
 
 // draft is Draft's and DraftWithFeedback's shared implementation: feedback
 // empty means Draft's own plain §2/§3 pass; feedback non-empty appends the
 // old porcelain's own "Revisions requested by user: …" framing to the
 // rendered user prompt before the completion call.
-func draft(ctx context.Context, root string, cutoff journal.Cutoff, yesterday journal.Day, item journal.WalkItem, client *llm.Client, feedback string) (string, error) {
+func draft(ctx context.Context, root string, cutoff journal.Cutoff, item journal.WalkItem, client *llm.Client, feedback string) (string, error) {
 	turns, err := show.Transcript(root, item, maxTurnChars)
 	if err != nil {
 		return "", err
@@ -99,7 +100,7 @@ func draft(ctx context.Context, root string, cutoff journal.Cutoff, yesterday jo
 
 	var crumbs []journal.BreadcrumbEntry
 	if item.Session.Project != nil {
-		crumbs, err = breadcrumbsplumbing.Run(root, yesterday, cutoff, item.Session.Project.Slug, false)
+		crumbs, err = breadcrumbsplumbing.Run(root, cutoff.DayOf(item.Session.StartedAt), cutoff, item.Session.Project.Slug, false)
 		if err != nil {
 			return "", err
 		}
@@ -171,7 +172,7 @@ func renderTranscript(turns []source.Turn) string {
 	return b.String()
 }
 
-// renderBreadcrumbs renders yesterday's breadcrumbs as briefverb's own
+// renderBreadcrumbs renders the session day's breadcrumbs as briefverb's own
 // expected bullet shape ("HH:MM — text"), local time.
 func renderBreadcrumbs(crumbs []journal.BreadcrumbEntry) string {
 	if len(crumbs) == 0 {

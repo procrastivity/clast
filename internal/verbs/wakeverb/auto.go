@@ -42,7 +42,7 @@ import (
 // semantics stand — a failed draft is skipped, not a run failure — this
 // only makes the skip visible and separately countable
 // (SkippedDraftFailed vs. SkippedBelowThreshold vs. a deliberate skip).
-func RunAuto(ctx context.Context, streams *iostreams.Streams, root string, cutoff journal.Cutoff, yesterday journal.Day, rows []wakeplumbing.Row, client *llm.Client, autoMinChars int) (Summary, error) {
+func RunAuto(ctx context.Context, streams *iostreams.Streams, root string, cutoff journal.Cutoff, rows []wakeplumbing.Row, client *llm.Client, autoMinChars int) (Summary, error) {
 	var summary Summary
 	summary.Considered = len(rows)
 
@@ -56,7 +56,7 @@ func RunAuto(ctx context.Context, streams *iostreams.Streams, root string, cutof
 			project = row.Item.Session.Project.Slug
 		}
 		rep.Status(fmt.Sprintf("drafting %d/%d · %s", i+1, len(rows), project))
-		raw, err := Draft(llm.WithObserver(ctx, rep.Observer()), root, cutoff, yesterday, row.Item, client)
+		raw, err := Draft(llm.WithObserver(ctx, rep.Observer()), root, cutoff, row.Item, client)
 		// Clear before any stderr write, so the diagnostic below never
 		// lands on a half-drawn status line.
 		rep.Clear()
