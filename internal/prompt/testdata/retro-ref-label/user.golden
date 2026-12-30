@@ -1,0 +1,3 @@
+Kind: merge request
+Title: Replace the retry loop in the mailer with the shared backoff helper
+Issue: Mailer sends duplicate messages after a timeout

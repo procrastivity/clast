@@ -50,6 +50,10 @@ var (
 	// window's day digests in, the "## At a glance" and "## Carry-over"
 	// sections out.
 	RetroRollup = Pair{SystemPath: "prompts/retro-rollup-system.md", UserPath: "prompts/retro-rollup-user.md"}
+	// RetroRefLabel is the retro flow's label prompt pair: one long issue,
+	// MR or PR title in, one short label out ("same" when it only repeats
+	// its issue's title).
+	RetroRefLabel = Pair{SystemPath: "prompts/retro-ref-label-system.md", UserPath: "prompts/retro-ref-label-user.md"}
 )
 
 // Rendered is one prompt pair, resolved and filled, ready for
