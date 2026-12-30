@@ -28,8 +28,9 @@ import (
 // mirrors internal/asset's appName; "retro" scopes this shape's cache
 // away from any future cache another shape might grow.
 const (
-	appName = "clast"
-	subdir  = "retro"
+	appName  = "clast"
+	subdir   = "retro"
+	forgeSub = "forge"
 )
 
 // Dir resolves $XDG_CACHE_HOME/clast/retro, falling back to
@@ -40,7 +41,13 @@ const (
 // and a cold/missing directory is simply every lookup missing (engineering/decisions/0004-defer-the-cache.md:
 // the cache is disposable, deleting it — or never having it — is always
 // safe).
-func Dir() (string, error) {
+func Dir() (string, error) { return cacheDir(subdir) }
+
+// ForgeDir resolves $XDG_CACHE_HOME/clast/forge, where retro keeps what
+// the forges said about refs (forge.Cache). Same rules as Dir.
+func ForgeDir() (string, error) { return cacheDir(forgeSub) }
+
+func cacheDir(sub string) (string, error) {
 	base := os.Getenv("XDG_CACHE_HOME")
 	if base == "" {
 		home, err := os.UserHomeDir()
@@ -49,7 +56,7 @@ func Dir() (string, error) {
 		}
 		base = filepath.Join(home, ".cache")
 	}
-	return filepath.Join(base, appName, subdir), nil
+	return filepath.Join(base, appName, sub), nil
 }
 
 // Fingerprint returns the cache key for one rendered retro-summary prompt

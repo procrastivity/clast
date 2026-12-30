@@ -2,6 +2,7 @@ package retro_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/procrastivity/clast/internal/journal"
@@ -239,5 +240,20 @@ func TestWriteHuman_LinkRefsOff(t *testing.T) {
 		"- **[MR !2960]:** shipped <!-- claude-dedce2b0 -->\n  - closes [#1570]\n\n" +
 		"[MR !2960]: " + mrURL + "\n[#1570]: " + issueURL + "\n"; on != want {
 		t.Errorf("LinkRefs on =\n%s\nwant\n%s", on, want)
+	}
+}
+
+// TestUnprovenRefs: only a token Link reads and no ref proves counts;
+// an ambiguous one (two URLs) is not unproven.
+func TestUnprovenRefs(t *testing.T) {
+	refs := append([]journal.Ref{
+		{Ref: "!7", Kind: journal.RefMR, URL: "https://a.test/g/p/-/merge_requests/7"},
+		{Ref: "!7", Kind: journal.RefMR, URL: "https://a.test/g/q/-/merge_requests/7"},
+	}, linkRefs...)
+	text := "MR !2960, #1570, !7, #99, `#98`, MR !97, !97, MR #96, PR #1570 and [#95]"
+	got := retro.UnprovenRefs(text, refs)
+	want := []string{"#99", "!97"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("UnprovenRefs = %q, want %q", got, want)
 	}
 }

@@ -141,3 +141,37 @@ func TestConfiguredDefaultDay_UserSectionWithoutKey_StillYesterday(t *testing.T)
 		t.Errorf("ConfiguredDefaultDay = %q, want %q", got, retro.DefaultDayArg)
 	}
 }
+
+// TestConfiguredForge covers retro.forge, including the shipped value.
+func TestConfiguredForge(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	shipped, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		cfg     config.Config
+		want    bool
+		wantErr string
+	}{
+		"shipped":     {cfg: shipped, want: true},
+		"no section":  {cfg: config.Config{}, want: true},
+		"no key":      {cfg: config.Config{"retro": config.Config{"default_day": "today"}}, want: true},
+		"auto":        {cfg: config.Config{"retro": config.Config{"forge": "auto"}}, want: true},
+		"off":         {cfg: config.Config{"retro": config.Config{"forge": "off"}}},
+		"other":       {cfg: config.Config{"retro": config.Config{"forge": "on"}}, wantErr: "retro.forge"},
+		"boolean":     {cfg: config.Config{"retro": config.Config{"forge": false}}, wantErr: "retro.forge"},
+		"list":        {cfg: config.Config{"retro": config.Config{"forge": []any{"off"}}}, wantErr: "retro.forge"},
+		"bad section": {cfg: config.Config{"retro": "off"}, wantErr: "must be a mapping"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := retro.ConfiguredForge(tc.cfg)
+			if (err != nil) != (tc.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+			if got != tc.want {
+				t.Errorf("ConfiguredForge = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

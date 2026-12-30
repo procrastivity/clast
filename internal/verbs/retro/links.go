@@ -91,7 +91,40 @@ func NewRefLinker() *RefLinker {
 // it, or ":" after a link at the start of a line, which would read as a
 // definition) takes the collapsed form "[#12][]".
 func (l *RefLinker) Link(text string, refs []journal.Ref) string {
-	if l == nil || len(refs) == 0 || !strings.ContainsAny(text, "!#") {
+	if l == nil || len(refs) == 0 {
+		return text
+	}
+	return eachToken(text, func(t refToken) string { return l.render(text, t, refs) })
+}
+
+// UnprovenRefs returns the short refs ("!N", "#N") that text names and
+// no ref in refs proves, each once, in first-use order. It reads the
+// tokens Link reads. A ref that refs prove with several URLs is not
+// returned: the text is ambiguous then, not unproven.
+func UnprovenRefs(text string, refs []journal.Ref) []string {
+	var out []string
+	seen := map[string]bool{}
+	eachToken(text, func(t refToken) string {
+		short := text[t.sigil:t.end]
+		if t.kinds == nil || seen[short] {
+			return text[t.start:t.end]
+		}
+		seen[short] = true
+		for _, r := range refs {
+			if r.Ref == short && r.URL != "" && contains(t.kinds, r.Kind) {
+				return text[t.start:t.end]
+			}
+		}
+		out = append(out, short)
+		return text[t.start:t.end]
+	})
+	return out
+}
+
+// eachToken returns text with each short ref token replaced by what
+// render returns for it. Protected text (see Link) is copied unchanged.
+func eachToken(text string, render func(refToken) string) string {
+	if !strings.ContainsAny(text, "!#") {
 		return text
 	}
 	var b strings.Builder
@@ -128,9 +161,9 @@ func (l *RefLinker) Link(text string, refs []journal.Ref) string {
 			i = j
 			continue
 		}
-		if j, out := l.token(text, i, refs); j > i {
-			b.WriteString(out)
-			i = j
+		if t, ok := tokenAt(text, i); ok {
+			b.WriteString(render(t))
+			i = t.end
 			continue
 		}
 		b.WriteByte(text[i])
@@ -304,17 +337,24 @@ var (
 	hashKinds = []string{journal.RefPR, journal.RefIssue, journal.RefWorkItem}
 )
 
-// token reads a short ref token at text[i]. It returns the token's end
-// and its output (linked, or as written when no single URL proves it),
-// or i when no token starts there.
-func (l *RefLinker) token(text string, i int, refs []journal.Ref) (int, string) {
+// refToken is one short ref token: text[start:end], with its "!N" or
+// "#N" part at sigil. kinds are the ref kinds it can name, nil for a
+// kind mismatch ("MR #N", "PR !N").
+type refToken struct {
+	start, sigil, end int
+	kinds             []string
+}
+
+// tokenAt reads a short ref token at text[i]; ok is false when no token
+// starts there.
+func tokenAt(text string, i int) (t refToken, ok bool) {
 	start, sigil := i, i
 	var kinds []string
 	switch {
 	case strings.HasPrefix(text[i:], "MR ") || strings.HasPrefix(text[i:], "PR "):
 		sigil = i + 3
 		if sigil >= len(text) || (text[sigil] != '!' && text[sigil] != '#') {
-			return i, ""
+			return refToken{}, false
 		}
 		switch {
 		case text[i] == 'M' && text[sigil] == '!':
@@ -327,32 +367,36 @@ func (l *RefLinker) token(text string, i int, refs []journal.Ref) (int, string) 
 	case text[i] == '#':
 		kinds = hashKinds
 	default:
-		return i, ""
+		return refToken{}, false
 	}
 	end := sigil + 1
 	for end < len(text) && text[end] >= '0' && text[end] <= '9' {
 		end++
 	}
 	if end == sigil+1 || !standsAlone(text, start, end) {
-		return i, ""
+		return refToken{}, false
 	}
-	word := text[start:end]
-	if kinds == nil {
-		return end, word // "MR #N" or "PR !N": a kind mismatch stays plain
-	}
+	return refToken{start: start, sigil: sigil, end: end, kinds: kinds}, true
+}
 
-	url := provenURL(text[sigil:end], kinds, refs)
+// render returns t linked, or as written when no single URL proves it.
+func (l *RefLinker) render(text string, t refToken, refs []journal.Ref) string {
+	word := text[t.start:t.end]
+	if t.kinds == nil {
+		return word // "MR #N" or "PR !N": a kind mismatch stays plain
+	}
+	url := provenURL(text[t.sigil:t.end], t.kinds, refs)
 	if url == "" {
-		return end, word
+		return word
 	}
 	label, qualified := l.label(word, url)
 	switch {
 	case qualified:
-		return end, "[" + word + "][" + label + "]"
-	case misread(text, start, end):
-		return end, "[" + word + "][]"
+		return "[" + word + "][" + label + "]"
+	case misread(text, t.start, t.end):
+		return "[" + word + "][]"
 	default:
-		return end, "[" + word + "]"
+		return "[" + word + "]"
 	}
 }
 
