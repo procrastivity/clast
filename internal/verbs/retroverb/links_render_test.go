@@ -58,12 +58,11 @@ func TestWritePage_LinksRefs(t *testing.T) {
 
 	got := renderMode(t, doc, retroverb.AgentSessionsLine)
 	want := "# Retro: 2026-09-11\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
 		"## widget\n\n" +
 		"- **[#12]:** fixed the cutoff bug. <!-- claude-human-01 -->\n" +
 		"- **!5:** reworked the fold, <!-- claude-mixed-01 -->\n" +
 		"  then the renderer followed.\n" +
-		"- 🤖 **#61:** built the pages. <!-- claude-agent-01 -->\n" +
+		"- **#61:** built the pages. <!-- claude-agent-01 -->\n" +
 		"- old title <!-- claude-old-0001 -->\n" +
 		"  - **Shipped:** the cache for [#12]\n" +
 		"  - **Open:** docs\n\n" +

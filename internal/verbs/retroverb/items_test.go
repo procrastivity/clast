@@ -192,7 +192,7 @@ func TestBuildWork_Grouping(t *testing.T) {
 			name:  "six requests with no issue are listed under the topic",
 			cards: []string{workCard("agent", "work", append(six, "Note: Planned and merged six.")...)},
 			want: []string{
-				"- 🤖 **Six matters**",
+				"- **Six matters**",
 				"  - Planned and merged six. <!-- claude-s1 -->",
 				"  - [!70] part 70", "    - Did part 70",
 				"  - [!71] part 71", "    - Did part 71",
@@ -206,7 +206,7 @@ func TestBuildWork_Grouping(t *testing.T) {
 			name:  "more than six are counted on the topic's line",
 			cards: []string{workCard("agent", "work", append(many, "Note: Built the client.")...)},
 			want: []string{
-				"- 🤖 **Client split plan** (21 MRs, [!58] to [!80])",
+				"- **Client split plan** (21 MRs, [!58] to [!80])",
 				"  - Built the client. <!-- claude-s1 -->",
 			},
 		},
@@ -233,7 +233,7 @@ func TestBuildWork_Grouping(t *testing.T) {
 			},
 		},
 		{
-			name: "🤖 moves to the note when the item is shared with a human",
+			name: "agent-run sessions read like any other",
 			cards: []string{
 				workCard("agent", "work", "Topic: a", "Ref: !46", "Note: Built it."),
 				workCard("human", "work", "Topic: b", "Ref: !46", "Note: Merged it."),
@@ -242,9 +242,9 @@ func TestBuildWork_Grouping(t *testing.T) {
 			want: []string{
 				"- **[#51] Parser 4 breaking changes**",
 				"  - [!46]",
-				"    - 🤖 Built it. <!-- claude-s1 -->",
+				"    - Built it. <!-- claude-s1 -->",
 				"    - Merged it. <!-- claude-s2 -->",
-				"  - 🤖 [!50] drop the shim",
+				"  - [!50] drop the shim",
 				"    - Built that. <!-- claude-s3 -->",
 			},
 		},
@@ -293,7 +293,7 @@ func TestBuildWork_FullShowsOpenOnce(t *testing.T) {
 	facts, labels := known()
 	got := dayList(t, retroverb.AgentSessionsFull, facts, labels,
 		workCard("agent", "work", "Topic: two", "Ref: !58 | One", "Ref: !59 | Two", "Note: Both.", "Open: ship it"))
-	want := "- 🤖 **Two**\n  - Both. <!-- claude-s1 -->\n  - Open: ship it\n" +
+	want := "- **Two**\n  - Both. <!-- claude-s1 -->\n  - Open: ship it\n" +
 		"  - [!58] part 58\n    - One\n  - [!59] part 59\n    - Two"
 	if got != want {
 		t.Errorf("list =\n%s\nwant\n%s", got, want)

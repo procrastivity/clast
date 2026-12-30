@@ -93,7 +93,7 @@ func goldenCases() []goldenPairCase {
 					"2026-09-08:\n" +
 					"- #12 wake ordering: Sorted groups by the most recent activity. Merged.\n" +
 					"2026-09-10:\n" +
-					"- 🤖 Retro cache (#14, #15): Built the summary cache. Second runs make 0 requests.\n\n" +
+					"- Retro cache (#14, #15): Built the summary cache. Second runs make 0 requests.\n\n" +
 					"Project: widget\n" +
 					"2026-09-09:\n" +
 					"- !3 cutoff bug: Fixed the day cutoff. Opened for review.",

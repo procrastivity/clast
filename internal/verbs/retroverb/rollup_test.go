@@ -76,7 +76,7 @@ func rollupClient(t *testing.T, answer string) (*llmtest.Server, *llm.Client) {
 
 // TestBuildRollup_PromptFromWork confirms the one request's user
 // prompt is the work as compact text: its day span as the
-// window, project → day → items with 🤖 marks, review counts (a
+// window, project → day → items, review counts (a
 // review-only group too), and each Open line labelled with its project
 // and day; and that the answer parses into the Rollup.
 func TestBuildRollup_PromptFromWork(t *testing.T) {
@@ -110,8 +110,8 @@ func TestBuildRollup_PromptFromWork(t *testing.T) {
 		"Reviews: 2\n" +
 		"2026-09-08:\n" +
 		"- #12 cutoff bug: Fixed the day cutoff.\n" +
-		"- 🤖 Retro cache: Built it, then measured it.\n" +
-		"- 🤖 !3: Merged.\n" +
+		"- Retro cache: Built it, then measured it.\n" +
+		"- !3: Merged.\n" +
 		"2026-09-10:\n" +
 		"- #12: Merged.\n\n" +
 		"Project: (no project)\n" +

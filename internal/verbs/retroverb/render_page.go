@@ -26,7 +26,6 @@ type Page struct {
 // --rollup: they differ only in what Page holds.
 //
 //   - "# Retro: <start> to <end>" ("# Retro: <day>" for a single day),
-//     then the 🤖 legend when the page has a 🤖;
 //   - "## At a glance" with its bullets, then a "---" rule (when there is
 //     a bullet);
 //   - per group, in document order, a "## <project>" heading. For each
@@ -85,7 +84,7 @@ func WritePage(w io.Writer, doc Document, p Page) error {
 			}
 			var lines []string
 			for _, it := range d.Items {
-				lines = append(lines, r.item(it, "", false, false)...)
+				lines = append(lines, r.item(it, "", false)...)
 			}
 			body = append(body, strings.Join(lines, "\n"))
 		}
@@ -109,9 +108,6 @@ func WritePage(w io.Writer, doc Document, p Page) error {
 		title = fmt.Sprintf("# Retro: %s", doc.Day)
 	}
 	blocks := []string{title}
-	if r.marked {
-		blocks = append(blocks, agentLegend)
-	}
 	blocks = append(blocks, glance...)
 	blocks = append(blocks, body...)
 	if len(p.Rollup.CarryOver) > 0 {
@@ -127,37 +123,23 @@ func WritePage(w io.Writer, doc Document, p Page) error {
 	return err
 }
 
-// pageWriter holds one page's link and legend state.
+// pageWriter holds one page's labels and link state.
 type pageWriter struct {
 	labels map[forge.Key]Label
 	linker *retroplumbing.RefLinker
-	marked bool // a 🤖 is on the page
-}
-
-// robot returns the 🤖 marker when on, and notes that the page has one.
-func (r *pageWriter) robot(on bool) string {
-	if !on {
-		return ""
-	}
-	r.marked = true
-	return agentMarker
 }
 
 // item renders it as list lines at indent. The heading line holds only
 // what names the work; every note is a bullet under it. The heading is
-// bold at the top level. The 🤖 stands on the highest line whose sessions
-// were all agent-run (marked: a line above has it).
+// bold at the top level.
 //
 // underTopic is set for the refs under a session's topic: they are that
 // session's, and the topic's note already carries its id.
-func (r *pageWriter) item(it *WorkItem, indent string, marked, underTopic bool) []string {
-	robot := r.robot(!marked && it.AgentRun())
-	marked = marked || robot != ""
-
+func (r *pageWriter) item(it *WorkItem, indent string, underTopic bool) []string {
 	if it.Text != "" {
 		n := it.Notes[0]
 		first, rest, _ := strings.Cut(it.Text+"\n"+n.Text, "\n")
-		line := indent + "- " + robot + r.linker.Link(first, n.refs) + comment(n.Session)
+		line := indent + "- " + r.linker.Link(first, n.refs) + comment(n.Session)
 		lines := []string{line}
 		if body := retroplumbing.IndentNote(r.linker.Link(rest, n.refs)); body != "" {
 			lines = append(lines, body)
@@ -183,7 +165,7 @@ func (r *pageWriter) item(it *WorkItem, indent string, marked, underTopic bool) 
 	if len(it.More) > 0 {
 		head += " (" + rangeParts(it.More, func(ref WorkRef) string { return r.linker.LinkAs(ref.ID, ref.URL) }) + ")"
 	}
-	lines := []string{indent + "- " + robot + head}
+	lines := []string{indent + "- " + head}
 
 	below := indent + "  "
 	for _, n := range it.Notes {
@@ -191,16 +173,15 @@ func (r *pageWriter) item(it *WorkItem, indent string, marked, underTopic bool) 
 		if underTopic {
 			id = ""
 		}
-		mark := r.robot(!marked && n.Agent)
 		if n.Text == "" {
 			lines[0] += id
 		} else {
-			lines = append(lines, below+"- "+mark+r.linker.Link(oneLine(n.Text), n.refs)+id)
+			lines = append(lines, below+"- "+r.linker.Link(oneLine(n.Text), n.refs)+id)
 		}
 		lines = append(lines, openLines(n.Open, indent)...)
 	}
 	for _, sub := range it.Items {
-		lines = append(lines, r.item(sub, below, marked, it.Ref == nil)...)
+		lines = append(lines, r.item(sub, below, it.Ref == nil)...)
 	}
 	return lines
 }
@@ -221,12 +202,12 @@ func (r *pageWriter) words(it *WorkItem, underIssue bool) string {
 }
 
 // reviewTable renders review rows as a Markdown "Day | Review" table, "|"
-// escaped, with 🤖 before an agent-run review.
+// escaped.
 func (r *pageWriter) reviewTable(rows []ReviewRow) string {
 	lines := []string{"| Day | Review |", "|---|---|"}
 	for _, row := range rows {
 		cell := r.linker.Link(strings.ReplaceAll(oneLine(row.Headline), "|", `\|`), row.refs)
-		lines = append(lines, fmt.Sprintf("| %s | %s%s |", retroplumbing.DayLabel(row.Day), r.robot(row.Agent), cell))
+		lines = append(lines, fmt.Sprintf("| %s | %s |", retroplumbing.DayLabel(row.Day), cell))
 	}
 	return strings.Join(lines, "\n")
 }

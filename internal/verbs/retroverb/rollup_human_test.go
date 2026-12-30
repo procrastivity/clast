@@ -50,7 +50,7 @@ func renderRollup(t *testing.T, doc retroverb.Document, r retroverb.Rollup, mode
 }
 
 // TestWritePage_Rollup_MultiDay pins the multi-day roll-up page: title,
-// legend, At a glance and a rule, projects in group order with day
+// At a glance and a rule, projects in group order with day
 // labels, the review table, project and global breadcrumbs, a rule and
 // Carry-over, then the noise footer. zeta has nothing to show and gets no
 // heading.
@@ -60,7 +60,6 @@ func TestWritePage_Rollup_MultiDay(t *testing.T) {
 		CarryOver: []string{"**#12:** release it."},
 	}, retroverb.AgentSessionsLine)
 	want := "# Retro: 2026-09-08 to 2026-09-10\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
 		"## At a glance\n\n" +
 		"- **widget:** #12 merged.\n" +
 		"- **gadget:** 1 review.\n\n" +
@@ -73,7 +72,7 @@ func TestWritePage_Rollup_MultiDay(t *testing.T) {
 		"## widget\n\n" +
 		"**Tue Sep 8**\n\n" +
 		"- **#12:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n" +
-		"- 🤖 **Retro cache:** built it. <!-- claude-agent-01 -->\n\n" +
+		"- **Retro cache:** built it. <!-- claude-agent-01 -->\n\n" +
 		"**Breadcrumbs**\n\n" +
 		"- Thu Sep 10 15:04  ask about the release\n\n" +
 		"## (no project)\n\n" +
@@ -92,7 +91,7 @@ func TestWritePage_Rollup_MultiDay(t *testing.T) {
 }
 
 // TestWritePage_Rollup_HideNotice confirms mode hide keeps the Hidden
-// notice after the noise footer, and drops the legend and the empty
+// notice after the noise footer, and drops the empty
 // sections with it.
 func TestWritePage_Rollup_HideNotice(t *testing.T) {
 	got := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), retroverb.Rollup{}, retroverb.AgentSessionsHide)
@@ -100,8 +99,8 @@ func TestWritePage_Rollup_HideNotice(t *testing.T) {
 		"Hidden: 1 agent-run session (--agent-sessions line to show)\n") {
 		t.Errorf("page =\n%s\nwant the noise footer, then the Hidden notice, last", got)
 	}
-	if strings.Contains(got, "🤖") || strings.Contains(got, "## At a glance") || strings.Contains(got, "---\n\n") {
-		t.Errorf("page =\n%s\nwant no legend, no At a glance and no rule", got)
+	if strings.Contains(got, "## At a glance") || strings.Contains(got, "---\n\n") {
+		t.Errorf("page =\n%s\nwant no At a glance and no rule", got)
 	}
 }
 

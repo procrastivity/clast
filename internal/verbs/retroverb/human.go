@@ -11,14 +11,14 @@ import (
 type AgentSessions string
 
 const (
-	// AgentSessionsLine (the default) shows an agent session as one
-	// "🤖 <headline>" bullet, with no Open lines.
+	// AgentSessionsLine (the default) shows an agent session as like
+	// any other, with no Open lines.
 	AgentSessionsLine AgentSessions = "line"
 	// AgentSessionsHide leaves agent sessions out and counts them in a
 	// "Hidden: …" line after the noise footer.
 	AgentSessionsHide AgentSessions = "hide"
-	// AgentSessionsFull shows an agent session's "🤖 <headline>" bullet
-	// and nests its Open lines under it.
+	// AgentSessionsFull also nests an agent session's Open lines
+	// under it.
 	AgentSessionsFull AgentSessions = "full"
 )
 
@@ -31,14 +31,6 @@ func ParseAgentSessions(v string) (AgentSessions, error) {
 	}
 	return "", fmt.Errorf("retro: invalid --agent-sessions %q: want line, hide, or full", v)
 }
-
-// agentMarker starts an agent session's bullet in line mode; agentLegend
-// explains it under the "# Retro:" heading when at least one bullet uses
-// it.
-const (
-	agentMarker = "🤖 "
-	agentLegend = "🤖 = mostly agent-run (agents built it; the user planned or reviewed)."
-)
 
 // summaryFailedMark follows the title of a session whose summary request
 // failed.

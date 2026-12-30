@@ -120,9 +120,6 @@ the card's `Note`.
 Render the document in this shape, as this flow's output:
 
 - A `# Retro: <day>` heading, or `# Retro: <start> to <day>` for a window.
-- Under the heading, only when at least one 🤖 is printed, one
-  legend line: `🤖 = mostly agent-run (agents built it; the user planned
-  or reviewed).`
 - One `## <project>` section per group that has work or a
   breadcrumb, in the payload's order.
 - Inside a project, one bold day label per day that has work
@@ -137,7 +134,7 @@ Render the document in this shape, as this flow's output:
       - Merged. <!-- claude-8968657d -->
   - **[!32] one home for the settings**
     - Dropped the sync script. <!-- claude-dedce2b0 -->
-  - 🤖 **Six backlog matters**
+  - **Six backlog matters**
     - Planned, built and merged six. <!-- claude-42dd52ed -->
     - [!53] rename the profile
       - Renamed it, merged.
@@ -153,7 +150,7 @@ Render the document in this shape, as this flow's output:
     same as its issue's. With no title, use the topic.
   - More than six refs: `**<topic>** (21 MRs, !58 to !80)`, or
     `(#47 to #51, widget!9)` when they are few runs.
-  - Put 🤖 on the highest line whose sessions all have `Driver: agent`.
+  - Do not mark agent-run sessions.
   - After the title of a review, put its state in parentheses: `(approved)`,
     `(changes)`, `(comment)`, or `(not posted)` for `none`.
   - Open lines are not shown.
@@ -216,8 +213,8 @@ The user can ask for agent-run sessions another way (the verb form's
 
 The `--json` payload is the same whatever this choice is.
 
-*Non-normative (skill form):* mark agent-run sessions with 🤖
-unless the user asks to hide them or to see them in full.
+*Non-normative (skill form):* show agent-run sessions like any other
+unless the user asks to hide them or to see their open lines.
 
 *Non-normative (verb form):* summaries are served from a
 content-fingerprinted cache under `$XDG_CACHE_HOME/clast/retro/`, keyed
@@ -249,7 +246,7 @@ prompt pair: `prompts/retro-rollup-system.md` and
 `prompts/retro-rollup-user.md`. Fill `{{start}}` and `{{end}}` with the first
 and last day that has work or a review. Fill `{{work}}` with one block per
 project: `Project: <name>`, `Reviews: <n>` when it has any, then for each day
-its date and one line per note, `- [🤖 ]<ids and topic>: <note>`. Fill
+its date and one line per note, `- <ids and topic>: <note>`. Fill
 `{{open}}` with one line per Open item, `- <project>, <day>: <item>`, or
 `none`. Name a project by its registered slug, or by the full working
 directory for an unregistered group (the `cwd` of its rows).
@@ -261,7 +258,7 @@ this step.
 
 ### §5.3 — Render the roll-up
 
-- The `# Retro:` heading, and the 🤖 legend, as in §4.
+- The `# Retro:` heading, as in §4.
 - `## At a glance` (multi-day only, and only when it has bullets), then
   a `---` line.
 - One `## <project>` section per project with work, reviews or

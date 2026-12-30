@@ -63,8 +63,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"The project's breadcrumbs follow its days, and a line counts the noise sessions it does not " +
 			"list. Each summary is a card (Driver human|agent|mixed, Kind work|review|research|noise, a " +
 			"State for a review, a Topic, a Ref line per MR or issue worked on, a Note, Open lines). " +
-			"Work that was all agent-run is marked 🤖, with a legend line under the title; a review shows " +
-			"its state in parentheses; Open lines are not shown. A session whose card says Kind " +
+			"A review shows its state in parentheses; Open lines are not shown. A session whose card says Kind " +
 			"noise (the model judged it no real work) is not listed and is counted in the footer as " +
 			"\"judged noise\". A summary in another format (a custom prompt) shows its own text for the " +
 			"session. --agent-sessions hide leaves agent-run " +
@@ -305,8 +304,8 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("since", "days")
 	cmd.Flags().BoolVar(&refresh, "refresh", false, "bypass the summary and forge caches: re-summarize every entry-bearing session, and look refs up and shorten their titles again")
 	cmd.Flags().StringVar(&agentSessions, "agent-sessions", string(AgentSessionsLine),
-		"how human output shows agent-driven sessions: line (marked 🤖), hide (left out, counted in a "+
-			"\"Hidden:\" line), or full (marked 🤖, plus their Open lines; human and mixed sessions "+
+		"how human output shows agent-driven sessions: line (like any other), hide (left out, counted in a "+
+			"\"Hidden:\" line), or full (with their Open lines; human and mixed sessions "+
 			"never show Open lines); --json is unchanged")
 	cmd.Flags().BoolVar(&rollup, "rollup", false,
 		"render the roll-up page: reviews in a table per project, and (for a window of several days) "+

@@ -121,24 +121,6 @@ type ReviewRow struct {
 	refs []journal.Ref
 }
 
-// AgentRun reports whether every session behind the item was agent-run.
-func (it *WorkItem) AgentRun() bool {
-	n := 0
-	for _, note := range it.Notes {
-		if !note.Agent {
-			return false
-		}
-		n++
-	}
-	for _, sub := range it.Items {
-		if !sub.AgentRun() {
-			return false
-		}
-		n++
-	}
-	return n > 0
-}
-
 // BuildWork groups doc's sessions. The rules, per project and day, for a
 // session whose card names its work (Card.ByRef):
 //
@@ -697,9 +679,6 @@ func (it *WorkItem) promptLines() []string {
 		line := lead
 		if text := oneLine(n.Text); text != "" {
 			line += ": " + text
-		}
-		if n.Agent {
-			line = agentMarker + line
 		}
 		out = append(out, line)
 	}

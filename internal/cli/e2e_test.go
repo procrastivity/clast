@@ -5899,7 +5899,7 @@ func TestRetro_JSON_CardFields_AgainstStub(t *testing.T) {
 
 // TestRetro_Human_AgentCard_AgainstStub drives `clast retro <day>` with
 // a stub returning an agent-driven card, under each --agent-sessions
-// value: line (default) prints one 🤖 bullet and the legend, hide leaves
+// value: line (default) prints one unmarked bullet, hide leaves
 // it out with a Hidden line, full prints it plainly with its Open lines,
 // and --json is the same whatever the flag says.
 func TestRetro_Human_AgentCard_AgainstStub(t *testing.T) {
@@ -5930,21 +5930,21 @@ func TestRetro_Human_AgentCard_AgainstStub(t *testing.T) {
 		{
 			name: "line (default)",
 			want: []string{
-				"# Retro: 2026-04-01\n\n🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n",
-				"- 🤖 **#61:** built the retro pages. <!-- claude-curated- -->\n",
+				"# Retro: 2026-04-01\n\n",
+				"- **#61:** built the retro pages. <!-- claude-curated- -->\n",
 			},
-			deny: []string{"Open:", "Hidden:", "shipped the retro cache"},
+			deny: []string{"🤖", "Open:", "Hidden:", "shipped the retro cache"},
 		},
 		{
 			name: "hide",
 			args: []string{"--agent-sessions", "hide"},
 			want: []string{"Hidden: 1 agent-run session (--agent-sessions line to show)\n"},
-			deny: []string{"🤖", "#61", "## widget"},
+			deny: []string{"#61", "## widget"},
 		},
 		{
 			name: "full",
 			args: []string{"--agent-sessions", "full"},
-			want: []string{"🤖 = mostly agent-run", "- 🤖 **#61:** built the retro pages. <!-- claude-curated- -->\n  - Open: docs pass\n"},
+			want: []string{"- **#61:** built the retro pages. <!-- claude-curated- -->\n  - Open: docs pass\n"},
 			deny: []string{"Hidden:"},
 		},
 	}
@@ -6431,7 +6431,6 @@ func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 		t.Fatalf("run 1: exit=%d, want 0; stderr=%q", first.exitCode, first.stderr)
 	}
 	want := "# Retro: 2026-04-01 to 2026-04-03\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
 		"## At a glance\n\n" +
 		"- **widget:** #12 cutoff fix. Retro cache built.\n\n" +
 		"---\n\n" +
@@ -6444,7 +6443,7 @@ func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 		"**Wed Apr 1**\n\n" +
 		"- **#12 cutoff bug**\n  - Fixed the day cutoff. <!-- claude-w1aaaaaa -->\n\n" +
 		"**Fri Apr 3**\n\n" +
-		"- 🤖 **Retro cache**\n  - Built it. <!-- claude-w3cccccc -->\n\n" +
+		"- **Retro cache**\n  - Built it. <!-- claude-w3cccccc -->\n\n" +
 		"---\n\n" +
 		"## Carry-over\n\n" +
 		"- **#12:** release it.\n"

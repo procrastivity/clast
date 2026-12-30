@@ -118,7 +118,8 @@ of the verb form ([ADR-0013](../decisions/0013-shapes-one-flow-two-forms.md)).
 `--rollup` renders the roll-up page: reviews stand in a table for each
 project, and a window of several days also has "At a glance" and "Carry-over"
 sections. `--agent-sessions line|hide|full` sets how human output shows
-agent-run sessions.
+agent-run sessions: like any other (`line`), left out, or with their open
+lines. The page does not mark them. `--json` has each card's `driver`.
 
 **The page.** Each summary is a card. It says which issues, MRs and PRs the
 session worked on, with a note for each, and a topic for work that has none.
@@ -131,7 +132,7 @@ sessions, so each session keeps its own note:
   - [!46]
     - Replaced `getInt()`, asked for review again. <!-- claude-3e21632f -->
     - Merged. <!-- claude-8968657d -->
-- 🤖 **Six backlog matters**
+- **Six backlog matters**
   - Planned, built and merged six. <!-- claude-42dd52ed -->
   - [!53] rename the profile
     - Renamed it, merged.
@@ -145,7 +146,6 @@ sessions, so each session keeps its own note:
   counts them.
 - A session that names no ref shows its topic. An uncurated session shows its
   state.
-- 🤖 marks the highest line whose sessions were all agent-run.
 - A review shows its state in parentheses, or stands in the `--rollup` table.
 
 **Titles and links.** The verb asks the forge for the title and the issue of

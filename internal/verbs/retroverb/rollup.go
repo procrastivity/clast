@@ -97,7 +97,7 @@ func BuildRollup(ctx context.Context, w Work, client *llm.Client, cacheDir strin
 //	Project: <slug>
 //	Reviews: <n>              (only when the project has reviews)
 //	<YYYY-MM-DD>:
-//	- [🤖 ]<ids and topic>: <note>
+//	- <ids and topic>: <note>
 //
 // {{open}} is every day's Open line, as "- <slug>, <YYYY-MM-DD>: <line>",
 // in the same order, or "none". A project reads as its GroupKey: a
