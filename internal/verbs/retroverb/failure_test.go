@@ -317,7 +317,7 @@ func TestBuildRollup_CancelStillAborts(t *testing.T) {
 	client, ctx := slowClient(t)
 
 	start := time.Now()
-	_, stats, err := retroverb.BuildRollup(ctx, rollupWork(), client, t.TempDir(), false)
+	_, stats, err := retroverb.BuildRollup(ctx, rollupWork(), nil, client, t.TempDir(), false)
 	if err == nil {
 		t.Fatal("BuildRollup: want an error after cancel, got nil")
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/procrastivity/clast/internal/clasterr"
+	"github.com/procrastivity/clast/internal/forge"
 	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/llm"
 	"github.com/procrastivity/clast/internal/progress"
@@ -30,9 +31,10 @@ const rollupCacheSubdir = "rollup"
 // in filepath.Join(cacheDir, "rollup"). The rendered pair depends only on
 // w: the window it names is the span from the earliest to the latest day
 // in w (work and reviews), not the --since/--days edges, so the same work
-// renders identically and makes no request. The caller builds w without
-// forge facts, so a lookup never changes the key. refresh skips the read
-// and rewrites the entry.
+// renders identically and makes no request. labels name w's refs in the
+// prompt as the page does, so a title that changes on its forge, or a
+// lookup that fails, makes one new request. refresh skips the read and
+// rewrites the entry.
 //
 // A completion in which neither section heading is found parses to the
 // zero Rollup with no error (the page renders without the two sections)
@@ -40,13 +42,13 @@ const rollupCacheSubdir = "rollup"
 // recorded in RollupStats.Failed (a retro.llm-request-failed error) and
 // returns the zero Rollup with no error, and is never cached. A cancel of
 // ctx still returns the error.
-func BuildRollup(ctx context.Context, w Work, client *llm.Client, cacheDir string, refresh bool) (Rollup, RollupStats, error) {
+func BuildRollup(ctx context.Context, w Work, labels map[forge.Key]Label, client *llm.Client, cacheDir string, refresh bool) (Rollup, RollupStats, error) {
 	var stats RollupStats
 	if len(w.Days) == 0 {
 		return Rollup{}, stats, nil
 	}
 
-	rendered, err := prompt.Render(prompt.RetroRollup, rollupPromptData(w))
+	rendered, err := prompt.Render(prompt.RetroRollup, rollupPromptData(w, labels))
 	if err != nil {
 		return Rollup{}, stats, clasterr.New("retro.prompt-unavailable",
 			fmt.Sprintf("retro: resolving the retro-rollup prompt pair: %v", err))
@@ -103,7 +105,7 @@ func BuildRollup(ctx context.Context, w Work, client *llm.Client, cacheDir strin
 // in the same order, or "none". A project reads as its GroupKey: a
 // registered slug, an unregistered group's full cwd, or "(no project)".
 // All text is flattened to one line.
-func rollupPromptData(w Work) map[string]string {
+func rollupPromptData(w Work, labels map[forge.Key]Label) map[string]string {
 	var order []string
 	days := map[string][]DayWork{}
 	for _, d := range w.Days {
@@ -132,10 +134,7 @@ func rollupPromptData(w Work) map[string]string {
 
 	var blocks, open []string
 	for _, key := range append(order, reviewOnly...) {
-		name := key
-		if key == unprojectedSlug {
-			name = unprojectedLabel
-		}
+		name := projectName(key)
 		lines := []string{"Project: " + name}
 		if n := len(w.Reviews[key]); n > 0 {
 			lines = append(lines, fmt.Sprintf("Reviews: %d", n))
@@ -147,7 +146,7 @@ func rollupPromptData(w Work) map[string]string {
 			span(d.Day)
 			lines = append(lines, string(d.Day)+":")
 			for _, it := range d.Items {
-				for _, l := range it.promptLines() {
+				for _, l := range it.promptLines(labels, "") {
 					lines = append(lines, "- "+l)
 				}
 			}
@@ -172,6 +171,14 @@ func rollupPromptData(w Work) map[string]string {
 	}
 }
 
+// projectName is a group as the window pass's prompt and answer name it.
+func projectName(groupKey string) string {
+	if groupKey == unprojectedSlug {
+		return unprojectedLabel
+	}
+	return groupKey
+}
+
 // oneLine joins text's non-blank lines with single spaces.
 func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
@@ -191,6 +198,7 @@ func oneLine(text string) string {
 //     or outside a section is dropped.
 //   - An empty item, or one that only says there is nothing ("None",
 //     "n/a", "Nothing open"), is dropped.
+//   - A Carry-over item is split into its fields (parseCarryLine).
 //
 // A missing section is a nil slice. Text with no section heading at all
 // parses to the zero Rollup. ParseRollup never fails.
@@ -205,7 +213,7 @@ func parseRollup(text string) (Rollup, bool) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 
-	var r Rollup
+	var glance, carry []string
 	var section *[]string
 	found := false
 	open := false // the section's last item takes continuation lines
@@ -219,9 +227,9 @@ func parseRollup(text string) (Rollup, bool) {
 		if name, ok := sectionHeading(line); ok {
 			switch name {
 			case "glance":
-				section, found = &r.Glance, true
+				section, found = &glance, true
 			case "carry":
-				section, found = &r.CarryOver, true
+				section, found = &carry, true
 			default:
 				section = nil
 			}
@@ -241,8 +249,10 @@ func parseRollup(text string) (Rollup, bool) {
 			s[len(s)-1] = strings.TrimSpace(s[len(s)-1] + " " + line)
 		}
 	}
-	r.Glance = dropEmptyItems(r.Glance)
-	r.CarryOver = dropEmptyItems(r.CarryOver)
+	r := Rollup{Glance: dropEmptyItems(glance)}
+	for _, line := range dropEmptyItems(carry) {
+		r.CarryOver = append(r.CarryOver, parseCarryLine(line))
+	}
 	return r, found
 }
 

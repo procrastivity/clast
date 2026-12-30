@@ -6329,7 +6329,7 @@ func rollupFixtureFailing(t *testing.T, failKind string) ([]string, *rollupStub)
 				}
 			}
 		case "rollup":
-			return "## At a glance\n- **widget:** #12 cutoff fix. Retro cache built.\n\n## Carry-over\n- **#12:** release it.\n", true
+			return "## At a glance\n- **widget:** #12 cutoff fix. Retro cache built.\n\n## Carry-over\n- widget | #12 cutoff bug | Release it.\n", true
 		}
 		return "", false
 	})
@@ -6436,9 +6436,9 @@ func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 		"---\n\n" +
 		"## gadget\n\n" +
 		"**Reviews**\n\n" +
-		"| Day | Review |\n" +
-		"|---|---|\n" +
-		"| Thu Apr 2 | **!5 retry loop** (approved): Found nothing. |\n\n" +
+		"| Day | Issue | MR | State | Notes |\n" +
+		"|---|---|---|---|---|\n" +
+		"| Thu Apr 2 |  | **!5 Retry loop** | Approved | Found nothing. |\n\n" +
 		"## widget\n\n" +
 		"**Wed Apr 1**\n\n" +
 		"- **#12 cutoff bug**\n  - Fixed the day cutoff. <!-- claude-w1aaaaaa -->\n\n" +
@@ -6446,7 +6446,7 @@ func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 		"- **Retro cache**\n  - Built it. <!-- claude-w3cccccc -->\n\n" +
 		"---\n\n" +
 		"## Carry-over\n\n" +
-		"- **#12:** release it.\n"
+		"- **#12 cutoff bug** (widget)\n  - Release it.\n"
 	if first.stdout != want {
 		t.Errorf("run 1 stdout =\n%s\nwant\n%s", first.stdout, want)
 	}
@@ -6522,7 +6522,12 @@ func TestRetro_Rollup_JSON_AddsRollupDaysReviews(t *testing.T) {
 		Projects []json.RawMessage `json:"projects"`
 		Rollup   struct {
 			Glance    []string `json:"glance"`
-			CarryOver []string `json:"carry_over"`
+			CarryOver []struct {
+				Project string `json:"project"`
+				Ref     string `json:"ref"`
+				Topic   string `json:"topic"`
+				Text    string `json:"text"`
+			} `json:"carry_over"`
 		} `json:"rollup"`
 		Days []struct {
 			Project  string `json:"project"`
@@ -6540,10 +6545,13 @@ func TestRetro_Rollup_JSON_AddsRollupDaysReviews(t *testing.T) {
 			Open []string `json:"open"`
 		} `json:"days"`
 		Reviews map[string][]struct {
-			Day      string `json:"day"`
-			Headline string `json:"headline"`
-			Agent    bool   `json:"agent"`
-			Session  string `json:"session"`
+			Day     string   `json:"day"`
+			Session string   `json:"session"`
+			Agent   bool     `json:"agent"`
+			Topic   string   `json:"topic"`
+			Refs    []string `json:"refs"`
+			State   string   `json:"state"`
+			Note    string   `json:"note"`
 		} `json:"reviews"`
 	}
 	if err := json.Unmarshal([]byte(r.stdout), &payload); err != nil {
@@ -6553,7 +6561,7 @@ func TestRetro_Rollup_JSON_AddsRollupDaysReviews(t *testing.T) {
 		t.Errorf("day/projects = %q/%d, want the document's own fields kept", payload.Day, len(payload.Projects))
 	}
 	if !reflect.DeepEqual(payload.Rollup.Glance, []string{"**widget:** #12 cutoff fix. Retro cache built."}) ||
-		!reflect.DeepEqual(payload.Rollup.CarryOver, []string{"**#12:** release it."}) {
+		len(payload.Rollup.CarryOver) != 1 || fmt.Sprint(payload.Rollup.CarryOver[0]) != "{widget #12 cutoff bug Release it.}" {
 		t.Errorf("rollup = %+v, want the window pass's sections", payload.Rollup)
 	}
 	if len(payload.Days) != 2 {
@@ -6568,7 +6576,7 @@ func TestRetro_Rollup_JSON_AddsRollupDaysReviews(t *testing.T) {
 	if d := payload.Days[1]; d.Day != "2026-04-03" || len(d.Items) != 1 || !d.Items[0].Notes[0].Agent {
 		t.Errorf("days[1] = %+v, want the agent item on 2026-04-03", d)
 	}
-	if rows := payload.Reviews["gadget"]; len(rows) != 1 || rows[0].Day != "2026-04-02" || rows[0].Headline != "**!5 retry loop** (approved): Found nothing." || rows[0].Session != "claude-g2bbbbbb" {
+	if rows := payload.Reviews["gadget"]; len(rows) != 1 || rows[0].Day != "2026-04-02" || rows[0].Topic != "Retry loop" || !reflect.DeepEqual(rows[0].Refs, []string{"!5"}) || rows[0].State != "approved" || rows[0].Note != "Found nothing." || rows[0].Session != "claude-g2bbbbbb" {
 		t.Errorf("reviews = %+v, want gadget's one review", payload.Reviews)
 	}
 }

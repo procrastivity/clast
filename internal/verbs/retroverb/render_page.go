@@ -3,10 +3,10 @@ package retroverb
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/procrastivity/clast/internal/forge"
-	"github.com/procrastivity/clast/internal/journal"
 	retroplumbing "github.com/procrastivity/clast/internal/verbs/retro"
 )
 
@@ -16,8 +16,12 @@ type Page struct {
 	// Labels are the words beside a ref (BuildLabels). A ref with none
 	// shows its item's Topic.
 	Labels map[forge.Key]Label
-	// Rollup holds the window pass's sections, the zero value for none.
-	Rollup Rollup
+	// Facts are the ones Work was built with. They say which project an id
+	// in At a glance is in.
+	Facts Facts
+	// Glance and Carry are the window pass's sections, nil for none.
+	Glance []string
+	Carry  []CarryItem
 	// Notices are the last lines of the page, one block each.
 	Notices []string
 }
@@ -39,26 +43,21 @@ type Page struct {
 //
 // Each ref that heads an item is linked, and so are the refs that a
 // session's own transcript proves in its note. At a glance and Carry-over
-// use every session's refs. Each section's definitions close it.
+// use the refs of the project they name. Each section's definitions close
+// it.
 //
 // Blocks are separated by exactly one blank line, and the page ends with
 // one newline.
 func WritePage(w io.Writer, doc Document, p Page) error {
 	singleDay := doc.WindowStart == doc.Day
 	r := &pageWriter{labels: p.Labels, linker: retroplumbing.NewRefLinker()}
-	var all []journal.Ref
-	for _, g := range doc.Groups {
-		for _, row := range g.Sessions {
-			all = append(all, row.Item.Session.Refs...)
-		}
-	}
 
 	// At a glance comes first on the page, so it is linked first: the
 	// linker qualifies a label only when a later section reuses it for
 	// another URL.
 	var glance []string
-	if len(p.Rollup.Glance) > 0 {
-		glance = append(glance, "## At a glance", bulletList(linkEach(r.linker, p.Rollup.Glance, all)))
+	if len(p.Glance) > 0 {
+		glance = append(glance, "## At a glance", r.glance(doc, p))
 		glance = appendDefs(glance, r.linker)
 		glance = append(glance, "---")
 	}
@@ -110,8 +109,20 @@ func WritePage(w io.Writer, doc Document, p Page) error {
 	blocks := []string{title}
 	blocks = append(blocks, glance...)
 	blocks = append(blocks, body...)
-	if len(p.Rollup.CarryOver) > 0 {
-		blocks = append(blocks, "---", "## Carry-over", bulletList(linkEach(r.linker, p.Rollup.CarryOver, all)))
+	if len(p.Carry) > 0 {
+		var lines []string
+		for _, c := range p.Carry {
+			item := r.item(c.Item, "", false)
+			if c.Project != "" {
+				name := " (" + escapeMarkdown(c.Project) + ")"
+				if c.Project == unprojectedLabel {
+					name = " " + unprojectedLabel
+				}
+				item[0] += name
+			}
+			lines = append(lines, item...)
+		}
+		blocks = append(blocks, "---", "## Carry-over", strings.Join(lines, "\n"))
 		blocks = appendDefs(blocks, r.linker)
 	}
 	for _, n := range append([]string{retroplumbing.NoiseFooter(doc.NoiseTally()), hiddenNotice(p.Work.Hidden)}, p.Notices...) {
@@ -163,7 +174,7 @@ func (r *pageWriter) item(it *WorkItem, indent string, underTopic bool) []string
 		head += " (" + w + ")"
 	}
 	if len(it.More) > 0 {
-		head += " (" + rangeParts(it.More, func(ref WorkRef) string { return r.linker.LinkAs(ref.ID, ref.URL) }) + ")"
+		head += " (" + rangeParts(it.More, r.link) + ")"
 	}
 	lines := []string{indent + "- " + head}
 
@@ -201,19 +212,88 @@ func (r *pageWriter) words(it *WorkItem, underIssue bool) string {
 	}
 }
 
-// reviewTable renders review rows as a Markdown "Day | Review" table, "|"
-// escaped.
-func (r *pageWriter) reviewTable(rows []ReviewRow) string {
-	lines := []string{"| Day | Review |", "|---|---|"}
-	for _, row := range rows {
-		cell := r.linker.Link(strings.ReplaceAll(oneLine(row.Headline), "|", `\|`), row.refs)
-		lines = append(lines, fmt.Sprintf("| %s | %s |", retroplumbing.DayLabel(row.Day), cell))
+// glance renders the At a glance bullets. Each links the ids of the
+// project it starts with, and names it as the page's heading does.
+func (r *pageWriter) glance(doc Document, p Page) string {
+	lines := make([]string, len(p.Glance))
+	for i, bullet := range p.Glance {
+		if name, text, refs, ok := p.Facts.glanceProject(doc, bullet); ok {
+			lines[i] = "- **" + escapeMarkdown(name) + ":** " + r.linker.Link(text, refs)
+		} else {
+			lines[i] = "- " + r.linker.Link(bullet, doc.refs())
+		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-// comment is a session's id in an HTML comment, for the end of a line.
-func comment(session string) string { return " <!-- " + session + " -->" }
+// reviewTable renders review rows as a Markdown table. The issue is bold,
+// or what stands in the MR cell when there is no issue.
+func (r *pageWriter) reviewTable(rows []ReviewRow) string {
+	lines := []string{"| Day | Issue | MR | State | Notes |", "|---|---|---|---|---|"}
+	for _, row := range rows {
+		issues := make([]string, len(row.Issues))
+		for i, ref := range row.Issues {
+			issues[i] = "**" + r.named(ref, "") + "**"
+		}
+		mr := r.requestCell(row)
+		if len(issues) == 0 {
+			mr = "**" + mr + "**"
+		}
+		notes := r.linker.Link(strings.ReplaceAll(oneLine(row.Note), "|", `\|`), row.refs)
+		if len(row.Others) > 0 {
+			notes = strings.TrimSpace(notes + " (also " + rangeParts(row.Others, r.link) + ")")
+		}
+		lines = append(lines, fmt.Sprintf("| %s | %s | %s | %s | %s |",
+			retroplumbing.DayLabel(row.Day), strings.Join(issues, "<br>"), mr, stateCell(row.State), notes))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// requestCell names what a review was of: its requests with their titles,
+// or its topic. Requests with no title share the topic.
+func (r *pageWriter) requestCell(row ReviewRow) string {
+	topic := escapeMarkdown(row.Topic)
+	switch n := len(row.Requests); {
+	case n == 0:
+		return topic
+	case n == 1:
+		return r.named(row.Requests[0], row.Topic)
+	case n > maxListedRefs || slices.ContainsFunc(row.Requests, func(ref WorkRef) bool { _, ok := r.labels[ref.Key]; return !ok }):
+		return topic + " (" + rangeParts(row.Requests, r.link) + ")"
+	}
+	cells := make([]string, len(row.Requests))
+	for i, ref := range row.Requests {
+		cells[i] = r.named(ref, "")
+	}
+	return strings.Join(cells, "<br>")
+}
+
+func (r *pageWriter) link(ref WorkRef) string { return r.linker.LinkAs(ref.ID, ref.URL) }
+
+// named is a linked ref with its words, as a table cell has it: a request
+// beside its issue.
+func (r *pageWriter) named(ref WorkRef, topic string) string {
+	words := r.words(&WorkItem{Ref: &ref, Topic: topic}, true)
+	return strings.TrimSpace(r.link(ref) + " " + words)
+}
+
+// stateCell is a review's verdict in the table: None, Comment, Changes or
+// Approved, or blank when the card names none.
+func stateCell(state string) string {
+	if state == "" {
+		return ""
+	}
+	return strings.ToUpper(state[:1]) + state[1:]
+}
+
+// comment is a session's id in an HTML comment, for the end of a line, or
+// "" for a note of no one session.
+func comment(session string) string {
+	if session == "" {
+		return ""
+	}
+	return " <!-- " + session + " -->"
+}
 
 // openLines renders a card's Open items as bullets under a line at
 // indent.
@@ -253,15 +333,6 @@ func escapeMarkdown(s string) string {
 	return b.String()
 }
 
-// linkEach links each of items with refs.
-func linkEach(linker *retroplumbing.RefLinker, items []string, refs []journal.Ref) []string {
-	out := make([]string, len(items))
-	for i, it := range items {
-		out[i] = linker.Link(it, refs)
-	}
-	return out
-}
-
 // appendDefs appends the linker's pending definitions to blocks as one
 // block, when there are any.
 func appendDefs(blocks []string, linker *retroplumbing.RefLinker) []string {
@@ -269,13 +340,4 @@ func appendDefs(blocks []string, linker *retroplumbing.RefLinker) []string {
 		return append(blocks, defs)
 	}
 	return blocks
-}
-
-// bulletList renders items as a Markdown list, one "- <item>" each.
-func bulletList(items []string) string {
-	lines := make([]string, len(items))
-	for i, it := range items {
-		lines[i] = "- " + it
-	}
-	return strings.Join(lines, "\n")
 }

@@ -176,21 +176,66 @@ func WithIssues(ctx context.Context, res forge.Result, lookup ForgeLookup) (forg
 // beside it, so it needs no label.
 func (w Work) titles(items map[forge.Key]forge.Item) map[forge.Key]forge.Item {
 	out := map[forge.Key]forge.Item{}
-	var walk func([]*WorkItem)
-	walk = func(list []*WorkItem) {
-		for _, it := range list {
-			if it.Ref != nil {
-				if item, ok := items[it.Ref.Key]; ok {
-					out[it.Ref.Key] = item
+	for _, d := range w.Days {
+		addTitles(out, d.Items, items)
+	}
+	for _, rows := range w.Reviews {
+		for _, row := range rows {
+			for _, ref := range slices.Concat(row.Issues, row.Requests) {
+				if item, ok := items[ref.Key]; ok {
+					out[ref.Key] = item
 				}
 			}
-			walk(it.Items)
 		}
 	}
-	for _, d := range w.Days {
-		walk(d.Items)
+	return out
+}
+
+// addTitles adds to out the forge items that list and what nests under it
+// name.
+func addTitles(out map[forge.Key]forge.Item, list []*WorkItem, items map[forge.Key]forge.Item) {
+	for _, it := range list {
+		if it.Ref != nil {
+			if item, ok := items[it.Ref.Key]; ok {
+				out[it.Ref.Key] = item
+			}
+		}
+		addTitles(out, it.Items, items)
+	}
+}
+
+// carryTitles returns the forge items that carry names and have has no
+// label for. An issue comes with its request, so that BuildLabels can
+// compare their titles.
+func carryTitles(carry []CarryItem, have map[forge.Key]Label, items map[forge.Key]forge.Item) map[forge.Key]forge.Item {
+	named := map[forge.Key]forge.Item{}
+	for _, c := range carry {
+		addTitles(named, []*WorkItem{c.Item}, items)
+	}
+	out := map[forge.Key]forge.Item{}
+	for k, it := range named {
+		if _, ok := have[k]; ok {
+			continue
+		}
+		out[k] = it
+		if it.Issue != nil {
+			if issue, ok := items[*it.Issue]; ok {
+				out[*it.Issue] = issue
+			}
+		}
 	}
 	return out
+}
+
+// add counts more's labels into s.
+func (s *LabelStats) add(more LabelStats) {
+	s.Kept += more.Kept
+	s.Hits += more.Hits
+	s.Requests += more.Requests
+	s.Rejected += more.Rejected
+	for k, err := range more.Failed {
+		s.Failed[k] = err
+	}
 }
 
 // labelFailureLine is the one stderr line for a run's failed label

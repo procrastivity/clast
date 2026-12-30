@@ -3,6 +3,7 @@ package retroverb
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -70,8 +71,9 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"sessions out and counts them in a \"Hidden:\" line after the footer; --agent-sessions " +
 			"full adds their Open lines. --json keeps everything " +
 			"(noise sessions with noise: true, each entry's card fields) whatever --agent-sessions says. " +
-			"--rollup (opt-in) moves reviews to a table per project and, for a window of several days, " +
-			"adds an \"At a glance\" section and a \"Carry-over\" section; with --json it adds rollup, " +
+			"--rollup (opt-in) moves reviews to a table per project (Day, Issue, MR, State, Notes) and, " +
+			"for a window of several days, adds an \"At a glance\" section and a \"Carry-over\" section, whose " +
+			"open work stands under its issue with its project in parentheses; with --json it adds rollup, " +
 			"days and reviews. " +
 			"Titles and an MR's issue come from the forge, through the glab or gh CLI and its login " +
 			"(read-only; only github.com and the hosts of registered projects; cached under " +
@@ -205,14 +207,34 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				facts = remotes.Facts(ctx, doc)
 			}
 
+			// Titles and issues from the forge, before the window pass:
+			// it names work as the page does. --json makes no forge call.
+			windowPass := rollup && client != nil && doc.WindowStart != doc.Day
+			shown := doc
+			forgeNote := ""
+			if useForge && !flags.JSON {
+				shown, facts, forgeNote, err = confirmRefs(ctx, doc, remotes, facts, windowPass, refresh, flags.Verbose)
+				if err != nil {
+					return err
+				}
+			}
+			page := Page{Facts: facts}
+			var labelStats LabelStats
+			if rollup || !flags.JSON {
+				page.Work = BuildWork(shown, agentMode, facts, rollup)
+				page.Labels, labelStats, err = BuildLabels(llmCtx, page.Work.titles(facts.Items), limits, client, cacheDir, refresh)
+				if err != nil {
+					return err
+				}
+			}
+
 			// --rollup: the window pass, unless the window is a single
-			// day. No card, no client, no call. Its work is grouped
-			// without the forge, so a lookup never changes its cache key.
+			// day. No card, no client, no call.
 			var ro *rollupOutput
 			if rollup {
-				ro = &rollupOutput{work: BuildWork(doc, agentMode, facts, true)}
-				if client != nil && doc.WindowStart != doc.Day {
-					ro.rollup, ro.stats, err = BuildRollup(llmCtx, ro.work, client, cacheDir, refresh)
+				ro = &rollupOutput{work: page.Work}
+				if windowPass {
+					ro.rollup, ro.stats, err = BuildRollup(llmCtx, ro.work, page.Labels, client, cacheDir, refresh)
 					if err != nil {
 						return err
 					}
@@ -254,28 +276,26 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				return PartialError(failures)
 			}
 
-			shown := doc
-			if useForge {
-				var note string
-				shown, facts, note, err = confirmRefs(ctx, doc, remotes, facts, refresh, flags.Verbose)
+			if forgeNote != "" {
+				if _, err := fmt.Fprintln(streams.Err, forgeNote); err != nil {
+					return err
+				}
+			}
+			page.Notices = []string{FailureFooter(failures)}
+			if ro != nil {
+				page.Glance = ro.rollup.Glance
+				page.Carry = BuildCarryOver(shown, facts, ro.rollup.CarryOver)
+				more, moreStats, err := BuildLabels(llmCtx, carryTitles(page.Carry, page.Labels, facts.Items), limits, client, cacheDir, refresh)
 				if err != nil {
 					return err
 				}
-				if note != "" {
-					if _, err := fmt.Fprintln(streams.Err, note); err != nil {
-						return err
+				labelStats.add(moreStats)
+				for k, l := range more {
+					if _, ok := page.Labels[k]; !ok {
+						page.Labels[k] = l
 					}
 				}
 			}
-			page := Page{Work: BuildWork(shown, agentMode, facts, rollup), Notices: []string{FailureFooter(failures)}}
-			if ro != nil {
-				page.Rollup = ro.rollup
-			}
-			labels, labelStats, err := BuildLabels(llmCtx, page.Work.titles(facts.Items), limits, client, cacheDir, refresh)
-			if err != nil {
-				return err
-			}
-			page.Labels = labels
 			if flags.Verbose && useForge {
 				if _, err := fmt.Fprintf(streams.Err, "retro: titles: %d as written, %d shortened (%d cache hit(s), %d request(s)), %d rejected\n",
 					labelStats.Kept, labelStats.Hits+labelStats.Requests-labelStats.Rejected, labelStats.Hits, labelStats.Requests, labelStats.Rejected); err != nil {
@@ -547,11 +567,12 @@ func rollupStatsLine(singleDay bool, s RollupStats) string {
 }
 
 // --- --rollup --json additions, after the document's own fields:
-// "rollup" ({glance, carry_over}: Markdown list-item texts, both [] for a
-// single-day window), "days" (one object per project and day with work,
+// "rollup" (both [] for a single-day window: glance, Markdown list-item
+// texts, and carry_over, [{project, ref, topic, text}], a line in another
+// form having only its text), "days" (one object per project and day with work,
 // in document order: project (display slug, "" for no project),
 // group_key, day, items, open) and "reviews" (review rows by group_key:
-// [{day, headline, agent, session}]).
+// [{day, session, agent, topic, refs, state, note}]).
 //
 // An item is a WorkItem: a "ref" (with "kind" and "url" when proven), a
 // "topic", or a "text"; its "notes" [{session, agent, text}]; the "items"
@@ -559,8 +580,15 @@ func rollupStatsLine(singleDay bool, s RollupStats) string {
 // call, so there is no title and no request stands under its issue. ---
 
 type rollupJSON struct {
-	Glance    []string `json:"glance"`
-	CarryOver []string `json:"carry_over"`
+	Glance    []string        `json:"glance"`
+	CarryOver []carryLineJSON `json:"carry_over"`
+}
+
+type carryLineJSON struct {
+	Project string `json:"project,omitempty"`
+	Ref     string `json:"ref,omitempty"`
+	Topic   string `json:"topic,omitempty"`
+	Text    string `json:"text"`
 }
 
 type workNoteJSON struct {
@@ -589,10 +617,13 @@ type dayWorkJSON struct {
 }
 
 type reviewRowJSON struct {
-	Day      string `json:"day"`
-	Headline string `json:"headline"`
-	Agent    bool   `json:"agent"`
-	Session  string `json:"session"`
+	Day     string   `json:"day"`
+	Session string   `json:"session"`
+	Agent   bool     `json:"agent"`
+	Topic   string   `json:"topic"`
+	Refs    []string `json:"refs"`
+	State   string   `json:"state"`
+	Note    string   `json:"note"`
 }
 
 type rollupDocumentJSON struct {
@@ -641,13 +672,20 @@ func rollupPayload(doc documentJSON, ro *rollupOutput) rollupDocumentJSON {
 	for key, rows := range ro.work.Reviews {
 		out := make([]reviewRowJSON, len(rows))
 		for i, r := range rows {
-			out[i] = reviewRowJSON{Day: string(r.Day), Headline: r.Headline, Agent: r.Agent, Session: r.Session}
+			out[i] = reviewRowJSON{Day: string(r.Day), Session: r.Session, Agent: r.Agent, Topic: r.Topic, Refs: []string{}, State: r.State, Note: r.Note}
+			for _, ref := range slices.Concat(r.Requests, r.Issues, r.Others) {
+				out[i].Refs = append(out[i].Refs, ref.ID)
+			}
 		}
 		reviews[key] = out
 	}
+	carry := make([]carryLineJSON, len(ro.rollup.CarryOver))
+	for i, c := range ro.rollup.CarryOver {
+		carry[i] = carryLineJSON(c)
+	}
 	return rollupDocumentJSON{
 		documentJSON: doc,
-		Rollup:       rollupJSON{Glance: orEmpty(ro.rollup.Glance), CarryOver: orEmpty(ro.rollup.CarryOver)},
+		Rollup:       rollupJSON{Glance: orEmpty(ro.rollup.Glance), CarryOver: carry},
 		Days:         days,
 		Reviews:      reviews,
 	}

@@ -52,7 +52,7 @@ func TestConfirmRefs(t *testing.T) {
 	dot12 := forge.Key{Host: "github.com", Path: "me/dotfiles", Ref: "#12"}
 	var asked []forge.Key
 	ctx := context.Background()
-	page, _, _, _, err := retroverb.ConfirmRefs(ctx, doc, remotes.Facts(ctx, doc),
+	page, _, _, _, err := retroverb.ConfirmRefs(ctx, doc, remotes.Facts(ctx, doc), false,
 		func(_ context.Context, keys []forge.Key) (forge.Result, forge.FactStats, error) {
 			asked = keys
 			return forge.Result{Items: map[forge.Key]forge.Item{

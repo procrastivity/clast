@@ -85,8 +85,8 @@ func originKey(ctx context.Context, dir string) string {
 }
 
 // Facts returns what is known offline about doc's refs: the home project
-// of each session whose card names a ref, or whose text names one its
-// transcript does not prove, and the registered projects by name.
+// of each session whose card or text names a ref, and the registered
+// projects by name.
 func (r Remotes) Facts(ctx context.Context, doc Document) Facts {
 	f := Facts{Homes: map[string]string{}, Repos: map[string]string{}}
 	several := map[string]bool{}
@@ -110,7 +110,7 @@ func (r Remotes) Facts(ctx context.Context, doc Document) Facts {
 		for _, row := range g.Sessions {
 			id := row.Item.Key.DirName()
 			t, ok := texts[id]
-			if !ok || (len(t.refs) == 0 && len(retroplumbing.UnprovenRefs(t.text, row.Item.Session.Refs)) == 0) {
+			if !ok || (len(t.refs) == 0 && !textID.MatchString(t.text)) {
 				continue
 			}
 			cwd := row.Item.Session.Cwd
@@ -128,10 +128,11 @@ func (r Remotes) Facts(ctx context.Context, doc Document) Facts {
 }
 
 // shownText is what the page shows of one session: its summary (or its
-// title), and its card's refs.
+// title), and its card's refs and Open lines.
 type shownText struct {
 	text string
 	refs []CardRef
+	open []string
 }
 
 // shownTexts returns g's listed sessions' texts by SessionKey.DirName.
@@ -145,7 +146,7 @@ func (g FoldedGroup) shownTexts() map[string]shownText {
 	for _, e := range g.Entries {
 		id := e.Item.Key.DirName()
 		if t, ok := out[id]; ok && e.Summary != "" {
-			t.text, t.refs = e.Summary, e.Card.Refs
+			t.text, t.refs, t.open = e.Summary, e.Card.Refs, e.Card.Open
 			out[id] = t
 		}
 	}
@@ -161,11 +162,12 @@ func (g FoldedGroup) shownTexts() map[string]shownText {
 //     ref. The doc passed in is not changed: --json keeps the captured
 //     refs.
 //   - f, with the items its cards' refs name and their issues, for
-//     BuildWork and BuildLabels.
+//     BuildWork and BuildLabels. With open, the items their Open lines
+//     name too, for BuildCarryOver.
 //
 // An unconfirmed ref, and every ref of a failed lookup, stays as it was.
 // The error is only ever ctx's.
-func ConfirmRefs(ctx context.Context, doc Document, f Facts, lookup ForgeLookup) (Document, Facts, forge.FactStats, []forge.Failure, error) {
+func ConfirmRefs(ctx context.Context, doc Document, f Facts, open bool, lookup ForgeLookup) (Document, Facts, forge.FactStats, []forge.Failure, error) {
 	wanted := map[string][]forge.Key{} // by session
 	seen := map[forge.Key]bool{}
 	var all []forge.Key
@@ -186,6 +188,13 @@ func ConfirmRefs(ctx context.Context, doc Document, f Facts, lookup ForgeLookup)
 			for _, r := range f.resolve(row, t.refs) {
 				if r.Key != (forge.Key{}) {
 					ask(r.Key)
+				}
+			}
+			if open {
+				for _, m := range textID.FindAllStringSubmatch(strings.Join(t.open, "\n"), -1) {
+					if r, ok := f.ref(row.Item.Session.Refs, f.Homes[id], m[1]); ok && r.Key != (forge.Key{}) {
+						ask(r.Key)
+					}
 				}
 			}
 			host, project, ok := strings.Cut(f.Homes[id], "/")
@@ -239,14 +248,14 @@ func ConfirmRefs(ctx context.Context, doc Document, f Facts, lookup ForgeLookup)
 // confirmRefs is ConfirmRefs against the real CLIs and cache. note is
 // what to say on stderr: failed lookups, and with verbose where the
 // answers came from; "" for nothing.
-func confirmRefs(ctx context.Context, doc Document, remotes Remotes, facts Facts, refresh, verbose bool) (page Document, known Facts, note string, err error) {
+func confirmRefs(ctx context.Context, doc Document, remotes Remotes, facts Facts, open, refresh, verbose bool) (page Document, known Facts, note string, err error) {
 	dir, err := retrocache.ForgeDir()
 	if err != nil {
 		return doc, facts, "", err
 	}
 	client := forge.New(remotes.Hosts())
 	cache := forge.Cache{Dir: dir, Refresh: refresh}
-	page, known, stats, failures, err := ConfirmRefs(ctx, doc, facts, func(ctx context.Context, keys []forge.Key) (forge.Result, forge.FactStats, error) {
+	page, known, stats, failures, err := ConfirmRefs(ctx, doc, facts, open, func(ctx context.Context, keys []forge.Key) (forge.Result, forge.FactStats, error) {
 		return client.Facts(ctx, cache, keys)
 	})
 	if err != nil {

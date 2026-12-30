@@ -390,7 +390,7 @@ func TestBuildWork_Rollup(t *testing.T) {
 	if len(w.Days) != 1 || len(w.Days[0].Items) != 1 || !reflect.DeepEqual(w.Days[0].Open, []string{"!5: ship it"}) {
 		t.Errorf("Days = %+v, want one day of one item with its Open line", w.Days)
 	}
-	want := []retroverb.ReviewRow{{Day: day, Headline: "**!60 cap** (changes): Two gaps.", Agent: true, Session: "claude-s2"}}
+	want := []retroverb.ReviewRow{{Day: day, Session: "claude-s2", Agent: true, Topic: "Cap", Requests: []retroverb.WorkRef{{ID: "!60"}}, State: "changes", Note: "Two gaps."}}
 	if !reflect.DeepEqual(w.Reviews["widget"], want) {
 		t.Errorf("Reviews = %+v\nwant %+v", w.Reviews["widget"], want)
 	}

@@ -20,7 +20,7 @@ const rollupAnswer = "## At a glance\n" +
 	"- **widget:** #12 cutoff fix merged. Retro cache shipped.\n" +
 	"- **gadget:** 1 review.\n\n" +
 	"## Carry-over\n" +
-	"- **#12:** release it.\n"
+	"- widget | #12 cutoff bug | Release it.\n"
 
 // rollupWork is a hand-built Work over 2026-09-08..10: two days of widget
 // work (one agent topic with a request under it, Open lines on both days),
@@ -53,10 +53,10 @@ func rollupWork() retroverb.Work {
 			},
 		},
 		Reviews: map[string][]retroverb.ReviewRow{
-			"gadget": {{Day: "2026-09-09", Headline: "**!5:** approved.", Session: "claude-ffff6666"}},
+			"gadget": {{Day: "2026-09-09", Topic: "a", Note: "Approved.", Session: "claude-ffff6666"}},
 			"widget": {
-				{Day: "2026-09-08", Headline: "**!3:** changes requested.", Session: "claude-gggg7777"},
-				{Day: "2026-09-10", Headline: "**!3 r2:** approved.", Agent: true, Session: "claude-hhhh8888"},
+				{Day: "2026-09-08", Topic: "b", Note: "Two gaps.", Session: "claude-gggg7777"},
+				{Day: "2026-09-10", Topic: "b", Note: "Approved.", Agent: true, Session: "claude-hhhh8888"},
 			},
 		},
 	}
@@ -82,13 +82,13 @@ func rollupClient(t *testing.T, answer string) (*llmtest.Server, *llm.Client) {
 func TestBuildRollup_PromptFromWork(t *testing.T) {
 	stub, client := rollupClient(t, rollupAnswer)
 
-	r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, t.TempDir(), false)
+	r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, t.TempDir(), false)
 	if err != nil {
 		t.Fatalf("BuildRollup: %v", err)
 	}
 	want := retroverb.Rollup{
 		Glance:    []string{"**widget:** #12 cutoff fix merged. Retro cache shipped.", "**gadget:** 1 review."},
-		CarryOver: []string{"**#12:** release it."},
+		CarryOver: []retroverb.CarryLine{{Project: "widget", Ref: "#12", Topic: "cutoff bug", Text: "Release it."}},
 	}
 	if !reflect.DeepEqual(r, want) {
 		t.Errorf("rollup = %#v, want %#v", r, want)
@@ -134,7 +134,7 @@ func TestBuildRollup_SecondRunCacheHit(t *testing.T) {
 	stub, client := rollupClient(t, rollupAnswer)
 	cacheDir := t.TempDir()
 
-	first, _, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false)
+	first, _, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false)
 	if err != nil {
 		t.Fatalf("BuildRollup (first): %v", err)
 	}
@@ -143,7 +143,7 @@ func TestBuildRollup_SecondRunCacheHit(t *testing.T) {
 	}
 
 	stub.Fail(500, "must never be called on a cache hit")
-	second, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false)
+	second, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false)
 	if err != nil {
 		t.Fatalf("BuildRollup (second): %v", err)
 	}
@@ -163,12 +163,12 @@ func TestBuildRollup_SecondRunCacheHit(t *testing.T) {
 func TestBuildRollup_ChangedWorkMisses(t *testing.T) {
 	stub, client := rollupClient(t, rollupAnswer)
 	cacheDir := t.TempDir()
-	if _, _, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false); err != nil {
+	if _, _, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false); err != nil {
 		t.Fatalf("BuildRollup: %v", err)
 	}
 	d := rollupWork()
 	d.Days[1].Items[0].Notes[0].Text = "Merged and released."
-	_, stats, err := retroverb.BuildRollup(context.Background(), d, client, cacheDir, false)
+	_, stats, err := retroverb.BuildRollup(context.Background(), d, nil, client, cacheDir, false)
 	if err != nil {
 		t.Fatalf("BuildRollup (changed): %v", err)
 	}
@@ -182,12 +182,12 @@ func TestBuildRollup_ChangedWorkMisses(t *testing.T) {
 func TestBuildRollup_Refresh(t *testing.T) {
 	stub, client := rollupClient(t, rollupAnswer)
 	cacheDir := t.TempDir()
-	if _, _, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false); err != nil {
+	if _, _, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false); err != nil {
 		t.Fatalf("BuildRollup: %v", err)
 	}
 
 	stub.SetResponse("## At a glance\n- **widget:** refreshed.\n\n## Carry-over\n")
-	r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, true)
+	r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, true)
 	if err != nil {
 		t.Fatalf("BuildRollup (refresh): %v", err)
 	}
@@ -199,7 +199,7 @@ func TestBuildRollup_Refresh(t *testing.T) {
 	}
 
 	stub.Fail(500, "must never be called after the refresh rewrote the cache")
-	r, stats, err = retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false)
+	r, stats, err = retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false)
 	if err != nil {
 		t.Fatalf("BuildRollup (after refresh): %v", err)
 	}
@@ -217,7 +217,7 @@ func TestBuildRollup_NoWorkItems_NoCall(t *testing.T) {
 		"empty":        {},
 		"reviews only": {Reviews: rollupWork().Reviews},
 	} {
-		r, stats, err := retroverb.BuildRollup(context.Background(), d, client, t.TempDir(), false)
+		r, stats, err := retroverb.BuildRollup(context.Background(), d, nil, client, t.TempDir(), false)
 		if err != nil || !reflect.DeepEqual(r, retroverb.Rollup{}) || !reflect.DeepEqual(stats, (retroverb.RollupStats{})) {
 			t.Errorf("%s: rollup = %#v, stats = %+v, err = %v, want zero values", name, r, stats, err)
 		}
@@ -234,7 +234,7 @@ func TestBuildRollup_Garbage_EmptyNotCached(t *testing.T) {
 	_, client := rollupClient(t, "I could not find anything to summarize.")
 	cacheDir := t.TempDir()
 	for run := 1; run <= 2; run++ {
-		r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false)
+		r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false)
 		if err != nil {
 			t.Fatalf("run %d: BuildRollup: %v", run, err)
 		}
@@ -256,7 +256,7 @@ func TestBuildRollup_RequestFailure(t *testing.T) {
 	stub, client := rollupClient(t, rollupAnswer)
 	stub.Fail(400, "boom")
 	cacheDir := t.TempDir()
-	r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), client, cacheDir, false)
+	r, stats, err := retroverb.BuildRollup(context.Background(), rollupWork(), nil, client, cacheDir, false)
 	if err != nil {
 		t.Fatalf("BuildRollup: %v, want the failure in stats", err)
 	}
@@ -284,7 +284,7 @@ func TestParseRollup(t *testing.T) {
 			in:   rollupAnswer,
 			want: retroverb.Rollup{
 				Glance:    []string{"**widget:** #12 cutoff fix merged. Retro cache shipped.", "**gadget:** 1 review."},
-				CarryOver: []string{"**#12:** release it."},
+				CarryOver: []retroverb.CarryLine{{Project: "widget", Ref: "#12", Topic: "cutoff bug", Text: "Release it."}},
 			},
 		},
 		{
@@ -295,7 +295,7 @@ func TestParseRollup(t *testing.T) {
 		{
 			name: "glance missing, carry over spelled with a space",
 			in:   "### Carry over:\n* **#12:** release it.\n",
-			want: retroverb.Rollup{CarryOver: []string{"**#12:** release it."}},
+			want: retroverb.Rollup{CarryOver: []retroverb.CarryLine{{Text: "**#12:** release it."}}},
 		},
 		{
 			name: "garbage",
@@ -308,7 +308,7 @@ func TestParseRollup(t *testing.T) {
 				"**Carry-over**\r\n+ **#12:** release it.\r\n```\r\n",
 			want: retroverb.Rollup{
 				Glance:    []string{"**widget:** shipped the cache, then measured it.", "**gadget:** 1 review."},
-				CarryOver: []string{"**#12:** release it."},
+				CarryOver: []retroverb.CarryLine{{Text: "**#12:** release it."}},
 			},
 		},
 		{
@@ -320,7 +320,7 @@ func TestParseRollup(t *testing.T) {
 		{
 			name: "a blank line ends an item",
 			in:   "## Carry-over\n- **#12:** release it.\n\nThe rest is open too.\n",
-			want: retroverb.Rollup{CarryOver: []string{"**#12:** release it."}},
+			want: retroverb.Rollup{CarryOver: []retroverb.CarryLine{{Text: "**#12:** release it."}}},
 		},
 	}
 	for _, c := range cases {
@@ -329,5 +329,20 @@ func TestParseRollup(t *testing.T) {
 				t.Errorf("ParseRollup =\n%#v\nwant\n%#v", got, c.want)
 			}
 		})
+	}
+}
+
+// TestBuildRollup_PromptHasTitles: with labels, a ref reads in the prompt
+// as its title, also where the page hides it, and a request names its
+// issue.
+func TestBuildRollup_PromptHasTitles(t *testing.T) {
+	stub, client := rollupClient(t, rollupAnswer)
+	doc, facts, labels := knownDoc(t, workCard("human", "work", "Topic: x", "Ref: !46", "Note: Merged."))
+	w := retroverb.BuildWork(doc, retroverb.AgentSessionsLine, facts, true)
+	if _, _, err := retroverb.BuildRollup(context.Background(), w, labels, client, t.TempDir(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stub.Requests()[0].Messages[1].Content, "- !46 Parser 4 breaking changes (issue #51): Merged.\n"; !strings.Contains(got, want) {
+		t.Errorf("user prompt =\n%s\nwant it to contain\n%s", got, want)
 	}
 }
