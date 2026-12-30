@@ -101,6 +101,34 @@ func TestParseCard(t *testing.T) {
 			text: "Driver: agent\nheadline\nOpen:",
 			want: retroverb.Card{Structured: true, Driver: "agent", Kind: "work", Headline: "headline"},
 		},
+		{
+			name: "by ref, full",
+			text: "Driver: human\nKind: review\nState: Approved.\nTopic: wake ordering.\nRef: !12 | Reviewed it, approved\nRef: widget#7 | Closed\nNote: Read the fix,\nthen approved it.\nOpen: !12: merge it",
+			want: retroverb.Card{
+				Structured: true, ByRef: true, Driver: "human", Kind: "review", State: "approved", Topic: "wake ordering",
+				Refs: []retroverb.CardRef{{ID: "!12", Note: "Reviewed it, approved"}, {ID: "widget#7", Note: "Closed"}},
+				Note: "Read the fix, then approved it.", Open: []string{"!12: merge it"},
+			},
+		},
+		{
+			name: "by ref, loose Ref lines",
+			text: "Kind: work\nState: approved\nTopic: **release**\nRef: `!1`, !2 and #3\nRef: MR !4 - Merged it\nRef: none\nNote: Did it.",
+			want: retroverb.Card{
+				Structured: true, ByRef: true, Driver: "human", Kind: "work", Topic: "release",
+				Refs: []retroverb.CardRef{{ID: "!1"}, {ID: "!2"}, {ID: "#3"}, {ID: "!4", Note: "Merged it"}},
+				Note: "Did it.",
+			},
+		},
+		{
+			name: "by ref, no Topic",
+			text: "Kind: work\nRef: !1\nNote: Did it.",
+			want: retroverb.Card{Structured: true, ByRef: true, Driver: "human", Kind: "work", Refs: []retroverb.CardRef{{ID: "!1"}}, Note: "Did it."},
+		},
+		{
+			name: "a Note line alone is headline text",
+			text: "Kind: work\n**#3:** did it\nNote: slow",
+			want: retroverb.Card{Structured: true, Driver: "human", Kind: "work", Headline: "**#3:** did it\nNote: slow"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

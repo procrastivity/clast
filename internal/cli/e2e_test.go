@@ -6225,7 +6225,7 @@ func TestRetro_FailedSession_SkipsReportsAndExitsOne(t *testing.T) {
 // rollupStub is an OpenAI-compatible /chat/completions stub that answers
 // by prompt: answer gets each request's system and user prompt and
 // returns the completion, or ok=false for a 500. It counts requests per
-// kind ("summary", "digest", "rollup", by the system prompt's opening).
+// kind ("summary", "rollup" or "other", by the system prompt's opening).
 type rollupStub struct {
 	srv    *httptest.Server
 	mu     sync.Mutex
@@ -6244,7 +6244,7 @@ func newRollupStub(t *testing.T, answer func(kind, user string) (string, bool)) 
 			return
 		}
 		system, user := req.Messages[0].Content, req.Messages[1].Content
-		kind := "digest"
+		kind := "other"
 		switch {
 		case strings.HasPrefix(system, "You condense one curated"):
 			kind = "summary"
@@ -6282,8 +6282,7 @@ func (s *rollupStub) count(kind string) int {
 	return n
 }
 
-// rollupFixture seeds 2026-04-01..03 with one card per (project, day), so
-// level 1 makes no request: widget work on Apr 1 (with an Open line) and
+// rollupFixture seeds 2026-04-01..03 with one card per (project, day): widget work on Apr 1 (with an Open line) and
 // an agent card on Apr 3, and a gadget review on Apr 2. It returns the
 // env and the stub; the stub answers each summary by its entry title and
 // the window pass with fixed sections.
@@ -6314,9 +6313,9 @@ func rollupFixtureFailing(t *testing.T, failKind string) ([]string, *rollupStub)
 		time.Date(2026, 4, 3, 9, 0, 0, 0, time.UTC), widget, "cache build")
 
 	cards := map[string]string{
-		"cutoff fix":  "Driver: human\nKind: work\n**#12:** fixed the cutoff bug.\nOpen: release #12",
-		"review five": "Driver: human\nKind: review\n**!5:** approved.",
-		"cache build": "Driver: agent\nKind: work\n**Retro cache:** built it.",
+		"cutoff fix":  "Driver: human\nKind: work\nTopic: cutoff bug\nRef: #12\nNote: Fixed the day cutoff.\nOpen: release #12",
+		"review five": "Driver: human\nKind: review\nState: approved\nTopic: retry loop\nRef: !5\nNote: Found nothing.",
+		"cache build": "Driver: agent\nKind: work\nTopic: retro cache\nNote: Built it.",
 	}
 	stub := newRollupStub(t, func(kind, user string) (string, bool) {
 		if kind == failKind {
@@ -6361,7 +6360,7 @@ func TestRetro_Rollup_FailedWindowPass_RendersPageWithoutSummaryAndExitsOne(t *t
 	for _, want := range []string{
 		"# Retro: 2026-04-01 to 2026-04-03\n",
 		"## widget\n",
-		"- **#12:** fixed the cutoff bug. <!-- claude-w1aaaaaa -->\n",
+		"- **#12 cutoff bug**\n  - Fixed the day cutoff. <!-- claude-w1aaaaaa -->\n",
 		"_1 LLM request failed (window pass). Rerun to fill it in._\n",
 	} {
 		if !strings.Contains(r.stdout, want) {
@@ -6422,8 +6421,7 @@ func TestRetro_Verbose_PrintsRetryLine(t *testing.T) {
 
 // TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached drives `clast retro
 // 2026-04-03 --days 3 --rollup --verbose` twice: run 1 makes the 3
-// summary requests and 1 window request (each day has one card, so no
-// digest request) and renders the roll-up page; run 2 makes 0 requests
+// summary requests and 1 window request, and renders the roll-up page; run 2 makes 0 requests
 // and prints the same page.
 func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 	env, stub := rollupFixture(t)
@@ -6441,22 +6439,22 @@ func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 		"**Reviews**\n\n" +
 		"| Day | Review |\n" +
 		"|---|---|\n" +
-		"| Thu Apr 2 | **!5:** approved. |\n\n" +
+		"| Thu Apr 2 | **!5 retry loop** (approved): Found nothing. |\n\n" +
 		"## widget\n\n" +
 		"**Wed Apr 1**\n\n" +
-		"- **#12:** fixed the cutoff bug. <!-- claude-w1aaaaaa -->\n\n" +
+		"- **#12 cutoff bug**\n  - Fixed the day cutoff. <!-- claude-w1aaaaaa -->\n\n" +
 		"**Fri Apr 3**\n\n" +
-		"- 🤖 **Retro cache:** built it. <!-- claude-w3cccccc -->\n\n" +
+		"- 🤖 **Retro cache**\n  - Built it. <!-- claude-w3cccccc -->\n\n" +
 		"---\n\n" +
 		"## Carry-over\n\n" +
 		"- **#12:** release it.\n"
 	if first.stdout != want {
 		t.Errorf("run 1 stdout =\n%s\nwant\n%s", first.stdout, want)
 	}
-	if got := [3]int{stub.count("summary"), stub.count("digest"), stub.count("rollup")}; got != [3]int{3, 0, 1} {
-		t.Errorf("run 1 requests (summary, digest, rollup) = %v, want [3 0 1]", got)
+	if got := [3]int{stub.count("summary"), stub.count("rollup"), stub.count("")}; got != [3]int{3, 1, 4} {
+		t.Errorf("run 1 requests (summary, rollup, all) = %v, want [3 1 4]", got)
 	}
-	if want := "retro: roll-up: 2 day digest(s) (0 cache hit(s), 0 request(s), 2 skipped), window pass 0 cache hit(s), 1 request(s)\n"; !strings.Contains(first.stderr, want) {
+	if want := "retro: roll-up: window pass 0 cache hit(s), 1 request(s)\n"; !strings.Contains(first.stderr, want) {
 		t.Errorf("run 1 stderr = %q, want the roll-up line %q", first.stderr, want)
 	}
 
@@ -6476,7 +6474,7 @@ func TestRetro_Rollup_MultiDay_ShapeAndSecondRunCached(t *testing.T) {
 }
 
 // TestRetro_Rollup_SingleDay_SkipsWindowPass drives `clast retro
-// 2026-04-01 --rollup`: the day's digest renders with no day label, no
+// 2026-04-01 --rollup`: the day's work renders with no day label, no
 // At a glance and no Carry-over, and no window request is made.
 func TestRetro_Rollup_SingleDay_SkipsWindowPass(t *testing.T) {
 	env, stub := rollupFixture(t)
@@ -6487,7 +6485,7 @@ func TestRetro_Rollup_SingleDay_SkipsWindowPass(t *testing.T) {
 	}
 	want := "# Retro: 2026-04-01\n\n" +
 		"## widget\n\n" +
-		"- **#12:** fixed the cutoff bug. <!-- claude-w1aaaaaa -->\n"
+		"- **#12 cutoff bug**\n  - Fixed the day cutoff. <!-- claude-w1aaaaaa -->\n"
 	if r.stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
 	}
@@ -6499,10 +6497,10 @@ func TestRetro_Rollup_SingleDay_SkipsWindowPass(t *testing.T) {
 	}
 }
 
-// TestRetro_Rollup_JSON_AddsRollupDigestsReviews confirms --rollup --json
-// keeps the document's fields and adds rollup, digests and reviews, and
+// TestRetro_Rollup_JSON_AddsRollupDaysReviews confirms --rollup --json
+// keeps the document's fields and adds rollup, days and reviews, and
 // that --json without --rollup has none of them.
-func TestRetro_Rollup_JSON_AddsRollupDigestsReviews(t *testing.T) {
+func TestRetro_Rollup_JSON_AddsRollupDaysReviews(t *testing.T) {
 	env, _ := rollupFixture(t)
 
 	plain := run(t, env, "retro", "2026-04-03", "--days", "3", "--json")
@@ -6514,7 +6512,7 @@ func TestRetro_Rollup_JSON_AddsRollupDigestsReviews(t *testing.T) {
 	if err := json.Unmarshal([]byte(plain.stdout), &base); err != nil {
 		t.Fatalf("plain --json: %v", err)
 	}
-	for _, k := range []string{"rollup", "digests", "reviews"} {
+	for _, k := range []string{"rollup", "days", "reviews"} {
 		if _, ok := base[k]; ok {
 			t.Errorf("--json without --rollup has %q", k)
 		}
@@ -6527,17 +6525,21 @@ func TestRetro_Rollup_JSON_AddsRollupDigestsReviews(t *testing.T) {
 			Glance    []string `json:"glance"`
 			CarryOver []string `json:"carry_over"`
 		} `json:"rollup"`
-		Digests []struct {
+		Days []struct {
 			Project  string `json:"project"`
 			GroupKey string `json:"group_key"`
 			Day      string `json:"day"`
 			Items    []struct {
-				Text     string   `json:"text"`
-				Agent    bool     `json:"agent"`
-				Sessions []string `json:"sessions"`
+				Ref   string `json:"ref"`
+				Topic string `json:"topic"`
+				Notes []struct {
+					Session string `json:"session"`
+					Agent   bool   `json:"agent"`
+					Text    string `json:"text"`
+				} `json:"notes"`
 			} `json:"items"`
 			Open []string `json:"open"`
-		} `json:"digests"`
+		} `json:"days"`
 		Reviews map[string][]struct {
 			Day      string `json:"day"`
 			Headline string `json:"headline"`
@@ -6555,18 +6557,19 @@ func TestRetro_Rollup_JSON_AddsRollupDigestsReviews(t *testing.T) {
 		!reflect.DeepEqual(payload.Rollup.CarryOver, []string{"**#12:** release it."}) {
 		t.Errorf("rollup = %+v, want the window pass's sections", payload.Rollup)
 	}
-	if len(payload.Digests) != 2 {
-		t.Fatalf("digests = %+v, want 2 (widget Apr 1 and Apr 3)", payload.Digests)
+	if len(payload.Days) != 2 {
+		t.Fatalf("days = %+v, want 2 (widget Apr 1 and Apr 3)", payload.Days)
 	}
-	if d := payload.Digests[0]; d.Project != "widget" || d.GroupKey != "widget" || d.Day != "2026-04-01" ||
-		len(d.Items) != 1 || d.Items[0].Text != "**#12:** fixed the cutoff bug." || d.Items[0].Agent ||
-		!reflect.DeepEqual(d.Items[0].Sessions, []string{"claude-w1aaaaaa"}) || !reflect.DeepEqual(d.Open, []string{"release #12"}) {
-		t.Errorf("digests[0] = %+v", d)
+	if d := payload.Days[0]; d.Project != "widget" || d.GroupKey != "widget" || d.Day != "2026-04-01" ||
+		len(d.Items) != 1 || d.Items[0].Ref != "#12" || d.Items[0].Topic != "cutoff bug" || len(d.Items[0].Notes) != 1 ||
+		d.Items[0].Notes[0].Session != "claude-w1aaaaaa" || d.Items[0].Notes[0].Text != "Fixed the day cutoff." || d.Items[0].Notes[0].Agent ||
+		!reflect.DeepEqual(d.Open, []string{"release #12"}) {
+		t.Errorf("days[0] = %+v", d)
 	}
-	if d := payload.Digests[1]; d.Day != "2026-04-03" || len(d.Items) != 1 || !d.Items[0].Agent {
-		t.Errorf("digests[1] = %+v, want the agent item on 2026-04-03", d)
+	if d := payload.Days[1]; d.Day != "2026-04-03" || len(d.Items) != 1 || !d.Items[0].Notes[0].Agent {
+		t.Errorf("days[1] = %+v, want the agent item on 2026-04-03", d)
 	}
-	if rows := payload.Reviews["gadget"]; len(rows) != 1 || rows[0].Day != "2026-04-02" || rows[0].Headline != "**!5:** approved." || rows[0].Session != "claude-g2bbbbbb" {
+	if rows := payload.Reviews["gadget"]; len(rows) != 1 || rows[0].Day != "2026-04-02" || rows[0].Headline != "**!5 retry loop** (approved): Found nothing." || rows[0].Session != "claude-g2bbbbbb" {
 		t.Errorf("reviews = %+v, want gadget's one review", payload.Reviews)
 	}
 }

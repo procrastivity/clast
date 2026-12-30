@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 
@@ -261,7 +262,21 @@ func (s Session) SummaryWords() int { return len(strings.Fields(s.Summary)) }
 func (s Session) SummaryChars() int { return len(s.Summary) }
 
 // SummaryHTML is the cached summary rendered from its markdown.
-func (s Session) SummaryHTML() template.HTML { return markdownHTML(s.Summary) }
+func (s Session) SummaryHTML() template.HTML { return markdownHTML(cardList(s.Summary)) }
+
+// cardLabel is one label of retro's card at the start of a line
+// (assets/prompts/retro-summary-system.md).
+var cardLabel = regexp.MustCompile(`(?m)^(Driver|Kind|State|Topic|Ref|Note|Open):[ \t]*`)
+
+// cardList makes a card's lines a Markdown list, so each stays on a line
+// of its own. A summary that does not start as a card is unchanged.
+func cardList(summary string) string {
+	s := strings.TrimSpace(summary)
+	if !strings.HasPrefix(s, "Driver:") && !strings.HasPrefix(s, "Kind:") {
+		return summary
+	}
+	return cardLabel.ReplaceAllString(s, "- **$1:** ")
+}
 
 func dayLabel(d journal.Day) string {
 	t, err := time.Parse("2006-01-02", string(d))

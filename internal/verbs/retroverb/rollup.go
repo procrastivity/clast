@@ -15,37 +15,38 @@ import (
 	"github.com/procrastivity/clast/internal/retrocache"
 )
 
-// rollupCacheSubdir is level 2's cache directory under retrocache.Dir():
+// rollupCacheSubdir is the window pass's cache directory under retrocache.Dir():
 // the window pass's completions live apart from the per-entry summaries.
 const rollupCacheSubdir = "rollup"
 
-// BuildRollup is level 2 of the roll-up: one LLM call over the window's
-// day digests (prompt.RetroRollup) writes the "At a glance" and
-// "Carry-over" sections, parsed by ParseRollup. stats is BuildDigests'
-// result; BuildRollup adds its one hit or request to it.
+// BuildRollup makes the window pass: one LLM call over the window's work
+// (prompt.RetroRollup) writes the "At a glance" and "Carry-over"
+// sections, parsed by ParseRollup.
 //
-// No call is made, and the zero Rollup is returned, when no digest has
-// an item (no work cards in the window; reviews alone never need one).
+// No call is made, and the zero Rollup is returned, when w has no work
+// item (reviews alone never need one).
 //
 // Cache: the key is retrocache.Fingerprint(rendered pair, client.Model())
 // in filepath.Join(cacheDir, "rollup"). The rendered pair depends only on
-// d: the window it names is the span from the earliest to the latest day
-// in d (digests and review rows), not the --since/--days edges, so an
-// identical set of digests renders identically and makes no request. refresh skips
-// the read and rewrites the entry.
+// w: the window it names is the span from the earliest to the latest day
+// in w (work and reviews), not the --since/--days edges, so the same work
+// renders identically and makes no request. The caller builds w without
+// forge facts, so a lookup never changes the key. refresh skips the read
+// and rewrites the entry.
 //
 // A completion in which neither section heading is found parses to the
 // zero Rollup with no error (the page renders without the two sections)
 // and is not cached, so the next run asks again. A request failure is
-// recorded in stats.RollupFailed (a retro.llm-request-failed error) and
+// recorded in RollupStats.Failed (a retro.llm-request-failed error) and
 // returns the zero Rollup with no error, and is never cached. A cancel of
 // ctx still returns the error.
-func BuildRollup(ctx context.Context, d Digests, client *llm.Client, cacheDir string, refresh bool, stats RollupStats) (Rollup, RollupStats, error) {
-	if !hasDigestItems(d) {
+func BuildRollup(ctx context.Context, w Work, client *llm.Client, cacheDir string, refresh bool) (Rollup, RollupStats, error) {
+	var stats RollupStats
+	if len(w.Days) == 0 {
 		return Rollup{}, stats, nil
 	}
 
-	rendered, err := prompt.Render(prompt.RetroRollup, rollupPromptData(d))
+	rendered, err := prompt.Render(prompt.RetroRollup, rollupPromptData(w))
 	if err != nil {
 		return Rollup{}, stats, clasterr.New("retro.prompt-unavailable",
 			fmt.Sprintf("retro: resolving the retro-rollup prompt pair: %v", err))
@@ -55,7 +56,7 @@ func BuildRollup(ctx context.Context, d Digests, client *llm.Client, cacheDir st
 	key := retrocache.Fingerprint(rendered, client.Model())
 	if !refresh {
 		if cached, ok := retrocache.Get(dir, key); ok {
-			stats.RollupHits++
+			stats.Hits++
 			return ParseRollup(cached), stats, nil
 		}
 	}
@@ -68,15 +69,15 @@ func BuildRollup(ctx context.Context, d Digests, client *llm.Client, cacheDir st
 	defer rep.Clear()
 	text, err := client.Complete(withRetryLabel(ctx, "window pass", rep.Observer()), rendered.System, rendered.User)
 	if err != nil {
-		wrapped := clasterr.New("retro.llm-request-failed",
+		wrapped := clasterr.New(codeLLMRequestFailed,
 			fmt.Sprintf("retro: rolling up the window: %v", err))
 		if isSkippable(ctx, wrapped) {
-			stats.RollupFailed = wrapped
+			stats.Failed = wrapped
 			return Rollup{}, stats, nil
 		}
 		return Rollup{}, stats, wrapped
 	}
-	stats.RollupRequests++
+	stats.Requests++
 
 	r, found := parseRollup(text)
 	if found {
@@ -86,63 +87,38 @@ func BuildRollup(ctx context.Context, d Digests, client *llm.Client, cacheDir st
 	return r, stats, nil
 }
 
-// hasDigestItems reports whether any day digest of d has an item.
-func hasDigestItems(d Digests) bool {
-	for _, day := range d.Days {
-		if len(day.Items) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// rollupPromptData maps d onto prompt.RetroRollup's placeholders:
-// {{start}} and {{end}} (the earliest and latest day in d), {{digests}}
-// and {{open}}.
+// rollupPromptData maps w onto prompt.RetroRollup's placeholders:
+// {{start}} and {{end}} (the earliest and latest day in w), {{work}} and
+// {{open}}.
 //
-// {{digests}} is one block per project, in d.Days' first-appearance
-// order, then the review-only projects sorted by GroupKey:
+// {{work}} is one block per project, in w.Days' first-appearance order,
+// then the review-only projects sorted by GroupKey:
 //
 //	Project: <slug>
 //	Reviews: <n>              (only when the project has reviews)
 //	<YYYY-MM-DD>:
-//	- [🤖 ]<item text>
+//	- [🤖 ]<ids and topic>: <note>
 //
 // {{open}} is every day's Open line, as "- <slug>, <YYYY-MM-DD>: <line>",
-// in the same order, or "none". A project reads as the day-digest prompt
-// names it (digestProject): its GroupKey, so a registered slug or an
-// unregistered group's full cwd, and "(no project)" for the no-project
-// bucket. Item and Open text is flattened to one line.
-func rollupPromptData(d Digests) map[string]string {
-	type project struct {
-		label string
-		days  []DayDigest
-	}
+// in the same order, or "none". A project reads as its GroupKey: a
+// registered slug, an unregistered group's full cwd, or "(no project)".
+// All text is flattened to one line.
+func rollupPromptData(w Work) map[string]string {
 	var order []string
-	byKey := map[string]*project{}
-	add := func(key string) *project {
-		p, ok := byKey[key]
-		if !ok {
-			p = &project{label: digestProject(key)}
-			byKey[key] = p
-			order = append(order, key)
+	days := map[string][]DayWork{}
+	for _, d := range w.Days {
+		if _, ok := days[d.GroupKey]; !ok {
+			order = append(order, d.GroupKey)
 		}
-		return p
-	}
-	for _, day := range d.Days {
-		p := add(day.GroupKey)
-		p.days = append(p.days, day)
+		days[d.GroupKey] = append(days[d.GroupKey], d)
 	}
 	var reviewOnly []string
-	for key := range d.Reviews {
-		if _, ok := byKey[key]; !ok && len(d.Reviews[key]) > 0 {
+	for key, rows := range w.Reviews {
+		if _, ok := days[key]; !ok && len(rows) > 0 {
 			reviewOnly = append(reviewOnly, key)
 		}
 	}
 	sort.Strings(reviewOnly)
-	for _, key := range reviewOnly {
-		add(key)
-	}
 
 	var start, end journal.Day
 	span := func(day journal.Day) {
@@ -155,30 +131,29 @@ func rollupPromptData(d Digests) map[string]string {
 	}
 
 	var blocks, open []string
-	for _, key := range order {
-		p := byKey[key]
-		lines := []string{"Project: " + p.label}
-		if n := len(d.Reviews[key]); n > 0 {
+	for _, key := range append(order, reviewOnly...) {
+		name := key
+		if key == unprojectedSlug {
+			name = unprojectedLabel
+		}
+		lines := []string{"Project: " + name}
+		if n := len(w.Reviews[key]); n > 0 {
 			lines = append(lines, fmt.Sprintf("Reviews: %d", n))
-			for _, r := range d.Reviews[key] {
+			for _, r := range w.Reviews[key] {
 				span(r.Day)
 			}
 		}
-		for _, day := range p.days {
-			span(day.Day)
-			if len(day.Items) > 0 {
-				lines = append(lines, string(day.Day)+":")
-				for _, it := range day.Items {
-					text := oneLine(it.Text)
-					if it.Agent {
-						text = agentMarker + text
-					}
-					lines = append(lines, "- "+text)
+		for _, d := range days[key] {
+			span(d.Day)
+			lines = append(lines, string(d.Day)+":")
+			for _, it := range d.Items {
+				for _, l := range it.promptLines() {
+					lines = append(lines, "- "+l)
 				}
 			}
-			for _, o := range day.Open {
+			for _, o := range d.Open {
 				if o = oneLine(o); o != "" {
-					open = append(open, fmt.Sprintf("- %s, %s: %s", p.label, day.Day, o))
+					open = append(open, fmt.Sprintf("- %s, %s: %s", name, d.Day, o))
 				}
 			}
 		}
@@ -190,10 +165,10 @@ func rollupPromptData(d Digests) map[string]string {
 		openText = strings.Join(open, "\n")
 	}
 	return map[string]string{
-		"start":   string(start),
-		"end":     string(end),
-		"digests": strings.Join(blocks, "\n\n"),
-		"open":    openText,
+		"start": string(start),
+		"end":   string(end),
+		"work":  strings.Join(blocks, "\n\n"),
+		"open":  openText,
 	}
 }
 
@@ -202,7 +177,7 @@ func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// ParseRollup parses a level-2 completion into a Rollup, tolerantly:
+// ParseRollup parses a window-pass completion into a Rollup, tolerantly:
 //
 //   - Line endings are normalized; code fence lines ("```…") and
 //     horizontal rules ("---", "***") are ignored.

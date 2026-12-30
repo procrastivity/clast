@@ -1,6 +1,7 @@
 package retroverb
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -20,9 +21,18 @@ const (
 	KindNoise    = "noise"
 )
 
+// State values: the verdict a review session posted.
+const (
+	StateNone     = "none"
+	StateComment  = "comment"
+	StateChanges  = "changes"
+	StateApproved = "approved"
+)
+
 var (
 	drivers = []string{DriverHuman, DriverAgent, DriverMixed}
 	kinds   = []string{KindWork, KindReview, KindResearch, KindNoise}
+	states  = []string{StateNone, StateComment, StateChanges, StateApproved}
 )
 
 // Card is one summary parsed into the retro-summary prompt's card
@@ -30,20 +40,40 @@ var (
 //
 //	Driver: human|agent|mixed
 //	Kind: work|review|research|noise
-//	**<lead with issue/MR id>:** what changed, then the result.
-//	Open: <item>          (0–2 lines, omitted when none)
+//	State: none|comment|changes|approved   (a review only)
+//	Topic: <2 to 6 words>
+//	Ref: <id> | <note>     (one line per issue, MR or PR worked on)
+//	Note: <the whole session>
+//	Open: <item>           (0–2 lines, omitted when none)
 //
 // Driver and Kind are always one of their enum values (DriverHuman /
 // KindWork when missing or unknown). Open keeps every Open line found;
-// the renderer decides how many to show. Structured is true for a
-// new-format card (its header held a Driver or Kind line) and false for
-// an old-format summary, whose whole text is the Headline.
+// the renderer decides how many to show. Structured is true for a card
+// whose header held a Driver or Kind line, and false for an old-format
+// summary, whose whole text is the Headline.
+//
+// ByRef is true for a card in the contract above. A Structured card
+// without ByRef is the format before it, or a user's own prompt: its
+// free text is the Headline, and State, Topic, Refs and Note are empty.
 type Card struct {
 	Driver     string
 	Kind       string
+	State      string // "" when missing, unknown, or not a review
+	Topic      string
+	Refs       []CardRef
+	Note       string
 	Headline   string
 	Open       []string
 	Structured bool
+	ByRef      bool
+}
+
+// CardRef is one Ref line: an id as the card writes it, without "MR " or
+// "PR " ("!12", "#12", "widget!12"), and what the session did to it ("" when
+// the line has none).
+type CardRef struct {
+	ID   string
+	Note string
 }
 
 // ParseCard parses a summary into a Card, tolerantly:
@@ -66,7 +96,9 @@ type Card struct {
 //     reports which of the two formats the summary was.
 //   - Body (new format only): every later line labelled "Open:" (same
 //     tolerance as the header labels) becomes an Open item, the text
-//     after the label, trimmed (an empty one is dropped). Every other
+//     after the label, trimmed (an empty one is dropped).
+//   - The card is ByRef when the body has a "Topic:" line, or both a
+//     "Ref:" and a "Note:" line (parseByRef). Otherwise every other
 //     non-blank line, trimmed, is a headline line, in order; the lines
 //     are joined with a single newline.
 func ParseCard(text string) Card {
@@ -109,6 +141,10 @@ func ParseCard(text string) Card {
 		card.Kind = kind
 	}
 
+	if parseByRef(&card, lines[i:]) {
+		return card
+	}
+
 	var headline []string
 	for _, line := range lines[i:] {
 		if v, ok := labelValue(line, "open"); ok {
@@ -123,6 +159,77 @@ func ParseCard(text string) Card {
 	}
 	card.Headline = strings.Join(headline, "\n")
 	return card
+}
+
+// parseByRef reads body, the lines after the header, into card's State,
+// Topic, Refs, Note and Open, and reports whether they are in that
+// format. When they are not, card is unchanged. A line with no label
+// continues the Note.
+func parseByRef(card *Card, body []string) bool {
+	c := *card
+	var state string
+	var note []string
+	var sawTopic, sawRef, sawNote bool
+	for _, line := range body {
+		if v, ok := labelValue(line, "state"); ok {
+			state = v
+		} else if v, ok := labelValue(line, "topic"); ok {
+			c.Topic = strings.TrimSuffix(strings.Trim(v, "*` "), ".")
+			sawTopic = sawTopic || c.Topic != ""
+		} else if v, ok := labelValue(line, "ref"); ok {
+			refs := parseRefLine(v)
+			c.Refs = append(c.Refs, refs...)
+			sawRef = sawRef || len(refs) > 0
+		} else if v, ok := labelValue(line, "note"); ok {
+			note = append(note, v)
+			sawNote = true
+		} else if v, ok := labelValue(line, "open"); ok {
+			if v != "" {
+				c.Open = append(c.Open, v)
+			}
+		} else {
+			note = append(note, line)
+		}
+	}
+	if !sawTopic && (!sawRef || !sawNote) {
+		return false
+	}
+	c.ByRef = true
+	c.Note = oneLine(strings.Join(note, " "))
+	if state = normalizeEnum(state); c.Kind == KindReview && slices.Contains(states, state) {
+		c.State = state
+	}
+	*card = c
+	return true
+}
+
+// refID matches one id at the start of a Ref line's value.
+var refID = regexp.MustCompile(`^(?:(?i:MR|PR|issue)\s+)?((?:[\w.-]+(?:/[\w.-]+)*)?[!#]\d{1,9})\b`)
+
+// parseRefLine reads "<id> | <note>". The bar may be missing or another
+// separator, and one line may hold several ids: the note then goes to
+// none of them, since it cannot say which one it is about.
+func parseRefLine(v string) []CardRef {
+	var refs []CardRef
+	rest := strings.TrimSpace(v)
+	for {
+		s := strings.TrimLeft(rest, "*`[ \t")
+		m := refID.FindStringSubmatch(s)
+		if m == nil {
+			break
+		}
+		refs = append(refs, CardRef{ID: m[1]})
+		rest = strings.TrimLeft(s[len(m[0]):], "*`] \t")
+		next := strings.TrimSpace(strings.TrimPrefix(strings.TrimLeft(rest, ",; \t"), "and "))
+		if !refID.MatchString(strings.TrimLeft(next, "*`[ \t")) {
+			break
+		}
+		rest = next
+	}
+	if len(refs) == 1 {
+		refs[0].Note = oneLine(strings.TrimLeft(rest, "|:,;-–— \t"))
+	}
+	return refs
 }
 
 // labelValue reports whether line is a "<label>: value" line (label

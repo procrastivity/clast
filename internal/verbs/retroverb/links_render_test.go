@@ -42,11 +42,11 @@ func setRefs(t *testing.T, doc *retroverb.Document, native string, refs ...journ
 	}
 }
 
-// TestHumanDoc_LinksRefs pins the card page with refs: a unique ref is
+// TestWritePage_LinksRefs pins the card page with refs: a unique ref is
 // linked (in a headline and in an old-format summary's nested text), an
 // ambiguous one stays plain, a ref the session did not prove stays
 // plain, and each project's definitions close its section.
-func TestHumanDoc_LinksRefs(t *testing.T) {
+func TestWritePage_LinksRefs(t *testing.T) {
 	doc := mixedDriverDoc()
 	setRefs(t, &doc, "human-01", journal.Ref{Ref: "#12", Kind: journal.RefIssue, URL: widgetIssue12})
 	setRefs(t, &doc, "mixed-01",
@@ -74,11 +74,11 @@ func TestHumanDoc_LinksRefs(t *testing.T) {
 	}
 }
 
-// TestHumanDoc_LinksRefs_LabelCollision confirms one label meaning two
+// TestWritePage_LinksRefs_LabelCollision confirms one label meaning two
 // URLs in two projects: the first project defines "[#12]", the second
 // links through a qualified label, and a multi-day page puts each
 // project's definitions after its days and breadcrumbs.
-func TestHumanDoc_LinksRefs_LabelCollision(t *testing.T) {
+func TestWritePage_LinksRefs_LabelCollision(t *testing.T) {
 	result, summaries := cardResult("2026-09-12", "2026-09-11", map[string][]cardSession{
 		"gadget": {{id: "gadget01", title: "g", day: "2026-09-11", summary: "Driver: human\nKind: work\n**PR #12:** merged."}},
 		"widget": {
@@ -125,10 +125,10 @@ func TestHumanDoc_LinksRefs_LabelCollision(t *testing.T) {
 	}
 }
 
-// TestHumanDoc_RefsWithoutTokens_Unchanged confirms refs alone change
+// TestWritePage_RefsWithoutTokens_Unchanged confirms refs alone change
 // nothing: sessions with refs but no ref token in their text render as
 // if they had none.
-func TestHumanDoc_RefsWithoutTokens_Unchanged(t *testing.T) {
+func TestWritePage_RefsWithoutTokens_Unchanged(t *testing.T) {
 	plain := renderMode(t, mixedDriverDoc(), retroverb.AgentSessionsFull)
 	doc := mixedDriverDoc()
 	setRefs(t, &doc, "human-01", journal.Ref{Ref: "#99", Kind: journal.RefIssue, URL: widgetIssue12})
@@ -138,82 +138,29 @@ func TestHumanDoc_RefsWithoutTokens_Unchanged(t *testing.T) {
 	}
 }
 
-// TestWriteRollupHuman_LinksRefs pins the roll-up page with refs: a
-// digest item links its sessions' refs, an item whose session proved
-// nothing stays plain, a review row links its session's refs, At a
-// glance and Carry-over link the window's refs (plain when the window
-// proves two URLs for a ref), and each section's definitions close it.
-func TestWriteRollupHuman_LinksRefs(t *testing.T) {
+// TestWritePage_Rollup_LinksRefs confirms a review row links its
+// session's refs, At a glance and Carry-over link the window's refs
+// (plain when the window proves two URLs for one), and each section's
+// definitions close it.
+func TestWritePage_Rollup_LinksRefs(t *testing.T) {
 	doc := rollupDoc("2026-09-08", "2026-09-10")
 	setRefs(t, &doc, "aaaa1111", journal.Ref{Ref: "#12", Kind: journal.RefIssue, URL: widgetIssue12})
 	setRefs(t, &doc, "ffff6666", journal.Ref{Ref: "!5", Kind: journal.RefMR, URL: gadgetMR5})
-	setRefs(t, &doc, "eeee5555", journal.Ref{Ref: "#12", Kind: journal.RefIssue, URL: dotfiles12})
-
-	d := rollupDigests()
-	d.Days[2].Items[0].Text = "**#12:** tidied the dotfiles."
-	r := retroverb.Rollup{
+	setRefs(t, &doc, "eeee5555", journal.Ref{Ref: "#12", Kind: journal.RefIssue, URL: dotfiles12},
+		journal.Ref{Ref: "!61", Kind: journal.RefMR, URL: widgetMR5})
+	got := renderRollup(t, doc, retroverb.Rollup{
 		Glance:    []string{"**widget:** #12 merged.", "**gadget:** !5 approved."},
-		CarryOver: []string{"**#12:** release it.", "**!5:** follow up."},
-	}
-	got := renderRollup(t, doc, d, r, retroverb.AgentSessionsLine)
-	want := "# Retro: 2026-09-08 to 2026-09-10\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
-		"## At a glance\n\n" +
-		"- **widget:** #12 merged.\n" +
-		"- **gadget:** [!5] approved.\n\n" +
-		"[!5]: " + gadgetMR5 + "\n\n" +
-		"---\n\n" +
-		"## gadget\n\n" +
-		"**Reviews**\n\n" +
-		"| Day | Review |\n" +
-		"|---|---|\n" +
-		"| Wed Sep 9 | **[!5]:** approved. |\n\n" +
-		"## widget\n\n" +
-		"**Tue Sep 8**\n\n" +
-		"- **[#12]:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n" +
-		"- 🤖 **Retro cache:** built it, <!-- claude-bbbb2222 claude-cccc3333 -->\n" +
-		"  then measured it.\n\n" +
-		"**Thu Sep 10**\n\n" +
-		"- **#12:** merged. <!-- claude-dddd4444 -->\n\n" +
-		"**Reviews**\n\n" +
-		"| Day | Review |\n" +
-		"|---|---|\n" +
-		"| Tue Sep 8 | **!3:** changes \\| requested. |\n" +
-		"| Thu Sep 10 | 🤖 **!3 r2:** approved. |\n\n" +
-		"**Breadcrumbs**\n\n" +
-		"- Thu Sep 10 15:04  ask about the release\n\n" +
-		"[#12]: " + widgetIssue12 + "\n\n" +
-		"## (no project)\n\n" +
-		"**Wed Sep 9**\n\n" +
-		"- **[#12][dotfiles #12]:** tidied the dotfiles. <!-- claude-eeee5555 -->\n\n" +
-		"[dotfiles #12]: " + dotfiles12 + "\n\n" +
-		"## Global breadcrumbs\n\n" +
-		"- Thu Sep 10 15:04  book the retro room\n\n" +
-		"---\n\n" +
-		"## Carry-over\n\n" +
-		"- **#12:** release it.\n" +
-		"- **[!5]:** follow up.\n\n" +
-		"Not listed: 2 sessions with no real work (1 interrupted, 1 judged noise)\n"
-	if got != want {
-		t.Errorf("page =\n%s\nwant\n%s", got, want)
-	}
-}
-
-// TestWriteRollupHuman_CarryOverDefinitions confirms a ref first linked
-// in Carry-over is defined right after it, and that a page whose
-// sessions prove nothing renders as before.
-func TestWriteRollupHuman_CarryOverDefinitions(t *testing.T) {
-	r := retroverb.Rollup{CarryOver: []string{"**#12:** release it."}}
-	plain := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), rollupDigests(), r, retroverb.AgentSessionsLine)
-
-	doc := rollupDoc("2026-09-08", "2026-09-10")
-	setRefs(t, &doc, "agent-01", journal.Ref{Ref: "#12", Kind: journal.RefIssue, URL: widgetIssue12})
-	got := renderRollup(t, doc, rollupDigests(), r, retroverb.AgentSessionsLine)
-	want := "## Carry-over\n\n- **[#12]:** release it.\n\n[#12]: " + widgetIssue12 + "\n\nNot listed:"
-	if !strings.Contains(got, want) {
-		t.Errorf("page =\n%s\nwant it to contain\n%s", got, want)
-	}
-	if strings.Contains(plain, "[#12]") {
-		t.Errorf("page without refs links:\n%s", plain)
+		CarryOver: []string{"**#12:** release it.", "**!61:** follow up."},
+	}, retroverb.AgentSessionsLine)
+	for _, want := range []string{
+		"- **widget:** #12 merged.\n- **gadget:** [!5] approved.\n\n[!5]: " + gadgetMR5 + "\n\n---\n",
+		"| Wed Sep 9 | **[!5]:** approved. |\n",
+		"- **[#12]:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n",
+		"[#12]: " + widgetIssue12 + "\n\n## (no project)",
+		"## Carry-over\n\n- **#12:** release it.\n- **[!61]:** follow up.\n\n[!61]: " + widgetMR5 + "\n\nNot listed:",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("page =\n%s\nwant it to contain\n%s", got, want)
+		}
 	}
 }

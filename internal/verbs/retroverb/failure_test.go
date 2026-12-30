@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -153,9 +152,11 @@ func TestSummarize_FailedSessionIsSkipped(t *testing.T) {
 	}
 	var b strings.Builder
 	f := retroverb.Failures(doc, stats, retroverb.RollupStats{})
-	h := doc.HumanDoc(retroverb.AgentSessionsLine)
-	h.Notices = append(h.Notices, retroverb.FailureFooter(f))
-	if err := retroplumbing.WriteHuman(&b, h); err != nil {
+	page := retroverb.Page{
+		Work:    retroverb.BuildWork(doc, retroverb.AgentSessionsLine, retroverb.Facts{}, false),
+		Notices: []string{retroverb.FailureFooter(f)},
+	}
+	if err := retroverb.WritePage(&b, doc, page); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
@@ -230,104 +231,17 @@ func TestSummarize_CancelStillAborts(t *testing.T) {
 	}
 }
 
-// TestBuildDigests_FailedDayFallsBackToCardItems: a day digest whose
-// request fails shows one item per card, is counted in DigestFailed, and
-// is not cached.
-func TestBuildDigests_FailedDayFallsBackToCardItems(t *testing.T) {
-	stub, client := digestClient(t, fourAnswer)
-	stub.Fail(400, "boom")
-	doc := digestDoc(digestGroup{slug: "widget", sessions: fourCards(day1)})
-	cacheDir := t.TempDir()
-
-	d, stats, err := retroverb.BuildDigests(context.Background(), doc, retroverb.AgentSessionsLine, client, cacheDir, false)
-	if err != nil {
-		t.Fatalf("BuildDigests: %v", err)
-	}
-	if len(d.Days) != 1 || len(d.Days[0].Items) != 4 {
-		t.Fatalf("Days = %+v, want one day of 4 card items", d.Days)
-	}
-	if len(stats.DigestFailed) != 1 || stats.DigestFailed[0].Day != day1 || stats.DigestFailed[0].GroupKey != "widget" {
-		t.Errorf("DigestFailed = %+v, want widget %s", stats.DigestFailed, day1)
-	}
-	if stats.DigestRequests != 0 {
-		t.Errorf("DigestRequests = %d, want 0 for a failure", stats.DigestRequests)
-	}
-	if files, _ := filepath.Glob(filepath.Join(cacheDir, "digest", "*")); len(files) != 0 {
-		t.Errorf("cache files = %v, want none", files)
-	}
-
-	// The endpoint recovers: a rerun asks again and merges.
-	stub.SetResponse(fourAnswer)
-	d, stats, err = retroverb.BuildDigests(context.Background(), doc, retroverb.AgentSessionsLine, client, cacheDir, false)
-	if err != nil || len(stats.DigestFailed) != 0 || stats.DigestRequests != 1 || len(d.Days[0].Items) != 2 {
-		t.Errorf("rerun: err %v, stats %+v, %d items; want a merged day from one request", err, stats, len(d.Days[0].Items))
-	}
-}
-
-// TestBuildDigests_FailedCardEntersLikeOldFormat: an entry whose summary
-// failed joins its day's digest with its title as the headline.
-func TestBuildDigests_FailedCardEntersLikeOldFormat(t *testing.T) {
-	stub, client := digestClient(t, "- [claude-aaaa1111, claude-bbbb2222] merged\n")
-	doc := digestDoc(digestGroup{slug: "widget", sessions: []digestSession{
-		{native: "aaaa1111-x", day: day1, hour: 9, summary: card("human", "work", "**Plan:** planned it.")},
-		{native: "bbbb2222-x", day: day1, hour: 10, summary: "placeholder"},
-	}})
-	e := &doc.Groups[0].Entries[1]
-	e.Summary, e.Card, e.SummaryFailed = "", retroverb.Card{}, true
-
-	d, _ := build(t, doc, retroverb.AgentSessionsLine, client, t.TempDir(), false)
-	reqs := stub.Requests()
-	if len(reqs) != 1 || !strings.Contains(reqs[0].Messages[len(reqs[0].Messages)-1].Content, "title bbbb2222-x") {
-		t.Fatalf("requests = %+v, want one that carries the failed card's title", reqs)
-	}
-	if len(d.Days) != 1 || len(d.Days[0].Items) != 1 {
-		t.Errorf("Days = %+v, want one merged item", d.Days)
-	}
-
-	// A day of that card alone is one item made from the title.
-	doc2 := digestDoc(digestGroup{slug: "widget", sessions: []digestSession{
-		{native: "cccc3333-x", day: day2, hour: 9, summary: "placeholder"},
-	}})
-	e2 := &doc2.Groups[0].Entries[0]
-	e2.Summary, e2.Card, e2.SummaryFailed = "", retroverb.Card{}, true
-	d2, _ := build(t, doc2, retroverb.AgentSessionsLine, client, t.TempDir(), false)
-	if len(d2.Days) != 1 || d2.Days[0].Items[0].Text != "title cccc3333-x" {
-		t.Errorf("Days = %+v, want the title as the item", d2.Days)
-	}
-}
-
-// TestWriteRollupHuman_FailedWindowPass: with the zero Rollup and the
-// footer, the page has no At a glance or Carry-over and ends with the
-// footer line.
-func TestWriteRollupHuman_FailedWindowPass(t *testing.T) {
-	doc := rollupDoc("2026-09-08", "2026-09-10")
-	d := rollupDigests()
-	footer := retroverb.FailureFooter([]retroverb.Failure{{Kind: retroverb.FailureRollup}})
-	var b strings.Builder
-	if err := retroverb.WriteRollupHuman(&b, doc, d, retroverb.Rollup{}, retroverb.AgentSessionsLine, footer); err != nil {
-		t.Fatal(err)
-	}
-	out := b.String()
-	if strings.Contains(out, "At a glance") || strings.Contains(out, "Carry-over") {
-		t.Errorf("page has a summary section:\n%s", out)
-	}
-	want := "_1 LLM request failed (window pass). Rerun to fill it in._\n"
-	if !strings.HasSuffix(out, "\n\n"+want) {
-		t.Errorf("page does not end with the footer %q:\n%s", want, out)
-	}
-}
-
 func TestFailureFooterAndPartialError(t *testing.T) {
 	if retroverb.FailureFooter(nil) != "" || retroverb.PartialError(nil) != nil {
 		t.Error("no failures: want no footer and no error")
 	}
-	f := []retroverb.Failure{{Kind: retroverb.FailureSummary}, {Kind: retroverb.FailureDigest}}
-	want := "_2 LLM requests failed (1 session summary, 1 day digest). Rerun to fill them in._"
+	f := []retroverb.Failure{{Kind: retroverb.FailureSummary}}
+	want := "_1 LLM request failed (1 session summary). Rerun to fill it in._"
 	if got := retroverb.FailureFooter(f); got != want {
 		t.Errorf("footer = %q, want %q", got, want)
 	}
 	f = append(f, retroverb.Failure{Kind: retroverb.FailureSummary}, retroverb.Failure{Kind: retroverb.FailureRollup})
-	want = "_4 LLM requests failed (2 session summaries, 1 day digest, window pass). Rerun to fill them in._"
+	want = "_3 LLM requests failed (2 session summaries, window pass). Rerun to fill them in._"
 	if got := retroverb.FailureFooter(f); got != want {
 		t.Errorf("footer = %q, want %q", got, want)
 	}
@@ -397,37 +311,18 @@ func slowClient(t *testing.T) (*llm.Client, context.Context) {
 	return client, ctx
 }
 
-// TestBuildDigests_CancelStillAborts: a cancel ends the run at once with
-// an error; it is not a per-digest failure.
-func TestBuildDigests_CancelStillAborts(t *testing.T) {
-	client, ctx := slowClient(t)
-	doc := digestDoc(digestGroup{slug: "widget", sessions: fourCards(day1)})
-
-	start := time.Now()
-	_, stats, err := retroverb.BuildDigests(ctx, doc, retroverb.AgentSessionsLine, client, t.TempDir(), false)
-	if err == nil {
-		t.Fatal("BuildDigests: want an error after cancel, got nil")
-	}
-	if len(stats.DigestFailed) != 0 {
-		t.Errorf("DigestFailed = %v, want none (a cancel aborts)", stats.DigestFailed)
-	}
-	if d := time.Since(start); d > 3*time.Second {
-		t.Errorf("BuildDigests took %v after cancel, want it at once", d)
-	}
-}
-
 // TestBuildRollup_CancelStillAborts: a cancel ends the window pass at
 // once with an error; it is not a window-pass failure.
 func TestBuildRollup_CancelStillAborts(t *testing.T) {
 	client, ctx := slowClient(t)
 
 	start := time.Now()
-	_, stats, err := retroverb.BuildRollup(ctx, rollupDigests(), client, t.TempDir(), false, retroverb.RollupStats{})
+	_, stats, err := retroverb.BuildRollup(ctx, rollupWork(), client, t.TempDir(), false)
 	if err == nil {
 		t.Fatal("BuildRollup: want an error after cancel, got nil")
 	}
-	if stats.RollupFailed != nil {
-		t.Errorf("RollupFailed = %v, want nil (a cancel aborts)", stats.RollupFailed)
+	if stats.Failed != nil {
+		t.Errorf("RollupFailed = %v, want nil (a cancel aborts)", stats.Failed)
 	}
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("BuildRollup took %v after cancel, want it at once", d)

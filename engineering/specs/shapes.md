@@ -102,7 +102,8 @@ Retro looks back over a day or a window.
 2. For each session with an entry body, produce a summary with the
    retro-summary prompt pair. A noise session (dismissed, not substantive,
    or interrupted) is never summarized.
-3. Fold the summaries into the document and render it.
+3. Group each day's sessions by issue, then by MR or PR, and render the
+   document.
 
 The default `<day>` comes from the config key `retro.default_day`
 (`today`, `yesterday` or `-Nd`; shipped value `yesterday`). A positional
@@ -114,20 +115,61 @@ The default `<day>` comes from the config key `retro.default_day`
 under `$XDG_CACHE_HOME/clast/retro/`, so an unchanged session is not
 summarized again. `--refresh` bypasses the cache. The cache is private state
 of the verb form ([ADR-0013](../decisions/0013-shapes-one-flow-two-forms.md)).
-`--rollup` renders the roll-up page instead: day digests per project, a
-review table, and, for a window of several days, "At a glance" and
-"Carry-over" sections. `--agent-sessions line|hide|full` sets how human
-output shows agent-run sessions.
+`--rollup` renders the roll-up page: reviews stand in a table for each
+project, and a window of several days also has "At a glance" and "Carry-over"
+sections. `--agent-sessions line|hide|full` sets how human output shows
+agent-run sessions.
 
-The human page links MR, PR and issue references. A reference that the
-session's transcript linked needs no lookup. The verb asks the forge about
-any other reference, in the session's own project, through `glab` or `gh`
-([ADR-0019](../decisions/0019-retro-reads-forge-titles.md)). It links the
-reference only when the forge has that item. The project is the registered
-remote, else the `origin` of the session's working directory. The answers
-are cached under `$XDG_CACHE_HOME/clast/forge/`, and `--refresh` bypasses
-that cache too. The config key `retro.forge` (`auto` or `off`) controls
-the lookup. `--json` makes no lookup.
+**The page.** Each summary is a card. It says which issues, MRs and PRs the
+session worked on, with a note for each, and a topic for work that has none.
+Go sorts the cards into day, then issue, then MR or PR. No LLM call merges
+sessions, so each session keeps its own note:
+
+```markdown
+**Tue Dec 29**
+- **[#51] Parser 4 breaking changes**
+  - [!46]
+    - Replaced `getInt()`, asked for review again. <!-- claude-3e21632f -->
+    - Merged. <!-- claude-8968657d -->
+- 🤖 **Six backlog matters**
+  - Planned, built and merged six. <!-- claude-42dd52ed -->
+  - [!53] rename the profile
+    - Renamed it, merged.
+```
+
+- A line that names work holds only its id and title. Every note is a bullet
+  below it, also when there is only one.
+- An MR title that repeats its issue's title is left out.
+- An MR with no known issue stands alone. When one session has two or more of
+  them, they stand under the session's topic. Above six refs, the topic's line
+  counts them.
+- A session that names no ref shows its topic. An uncurated session shows its
+  state.
+- 🤖 marks the highest line whose sessions were all agent-run.
+- A review shows its state in parentheses, or stands in the `--rollup` table.
+
+**Titles and links.** The verb asks the forge for the title and the issue of
+each ref on a card, through `glab` or `gh`
+([ADR-0019](../decisions/0019-retro-reads-forge-titles.md)). An id is in the
+session's own project unless the card or the transcript's links say
+otherwise. That project is the registered remote, else the `origin` of the
+session's working directory. An id that the forge does not have, and that the
+transcript never linked, is dropped. The LLM shortens a long title. Go refuses
+an answer that is too long or that has a number the title lacks, and then
+cuts the title instead.
+
+A reference inside a note is only a link. One that the transcript linked needs
+no lookup. Any other is linked only when the forge has it.
+
+The answers are cached under `$XDG_CACHE_HOME/clast/forge/`, and `--refresh`
+bypasses that cache too. The config key `retro.forge` (`auto` or `off`)
+controls the lookup. With `off`, topics stand in for titles, and no MR stands
+under its issue. `--json` makes no lookup.
+
+**JSON.** An entry has the card's fields: `driver`, `kind`, `review_state`,
+`topic`, `card_refs`, `note` and `open`. A summary in another format, from a
+user's own prompt, has `headline` instead, and the page shows its text as
+written. `--rollup` adds `rollup`, `days` (the grouped work) and `reviews`.
 
 **Skill form.** The skill form summarizes every session fresh, with no
 cache.
@@ -145,6 +187,7 @@ endpoint call is made.
 | `brief` outside a git repository with no `<project>` | `validation.not-a-git-repo` | Name the project |
 | `retro.default_day` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: `today`, `yesterday` or `-Nd` |
 | `retro.forge` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: `auto` or `off` |
+| `retro.title_max_chars` or `retro.label_max_chars` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: a whole number, at least `0` and `30` |
 | A forge lookup fails (`retro`) | one stderr line, exit code unchanged | Log in with `glab` or `gh`, or set `retro.forge: off` |
 | A bad `--since` value (`wake`, `brief`) | plain error (exit 2) | Fix the flag |
 | A bad `since` config value (`wake`, `brief`) | `validation.config` | Fix the key |
@@ -157,7 +200,7 @@ config file goes stale the day after it is written. It also refuses `-Nw`,
 because `<day>` has no week form.
 
 When one retro LLM request fails, the run goes on. The failed session shows
-its title and "(summary failed)". A failed day digest shows its cards. A
+its title and "(summary failed)". A
 failed window pass leaves out "At a glance" and "Carry-over". A last line
 counts the failures and says to rerun.
 
@@ -172,3 +215,4 @@ counts the failures and says to rerun.
 | 3 | 2026-12-17 | `--since` on `wake` and `brief`; `retro.default_day` |
 | 4 | 2026-12-22 | A wake draft reads the breadcrumbs of the session's own day, not yesterday's |
 | 5 | 2026-12-30 | `retro` looks up references on their forge; `retro.forge` |
+| 6 | 2026-12-30 | `retro` groups each day by issue and MR; the day-digest pass and its prompt pair are removed |
