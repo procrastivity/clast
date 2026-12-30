@@ -60,6 +60,7 @@ wake:
 retro:
   default_day: yesterday   # bare `retro` ends its window here:
                            #   today, yesterday, or -Nd
+  forge: auto              # look up MR, PR and issue refs with gh and glab; off = never
 llm:
   base_url: ""             # OpenAI-compatible endpoint (V12)
   model: ""
@@ -128,6 +129,7 @@ capture:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `default_day` | string | `yesterday` | The `<day>` that `retro` and `plumbing retro` use when no positional is given: `today`, `yesterday` or `-Nd`. |
+| `forge` | string | `auto` | `auto` lets `retro` look up MR, PR and issue refs with `glab` and `gh`. `off` makes no lookup ([ADR-0019](../decisions/0019-retro-reads-forge-titles.md)). |
 
 - A `YYYY-MM-DD` date is refused, because a fixed date in a config file
   is stale the day after it is written. `-Nw` is refused, because
@@ -139,6 +141,9 @@ capture:
   day.
 - `retro` reports a bad value as `validation.config` (exit 1).
   `plumbing retro` returns it as a plain error (exit 2).
+- Only `auto` and `off` are accepted for `forge`. `retro` reports any
+  other value as `validation.config` (exit 1). `plumbing retro` does not
+  read the key, because it never looks refs up.
 - `--since` and `--days` widen the window back from `<day>`. To see the
   last two weeks up to and including today, set `default_day: today` and
   run `clast retro --days 14 --rollup`.
@@ -175,7 +180,7 @@ config.
 | `CLAST_LLM_API_KEY` | The API key for the `llm` endpoint. The one secret; it is never a config key. | none |
 | `XDG_CONFIG_HOME` | Parent of the user override folder `clast/`. | `~/.config` |
 | `XDG_DATA_HOME` | Parent of the default journal `clast/journal`. | `~/.local/share` |
-| `XDG_CACHE_HOME` | Parent of the cache folder `clast/` (for example the retro summary cache). | `~/.cache` |
+| `XDG_CACHE_HOME` | Parent of the cache folder `clast/` (for example the retro summary cache and the forge lookup cache). | `~/.cache` |
 | `TERM` | The value `dumb` turns the [progress line](../specs/progress-line.md) off. | - |
 | `COLUMNS` | The width of the progress line. | `80` |
 | `CLAST_JOURNAL_DIR` | Test seam only (C2.6). When set, it overrides `journal_dir` and the XDG default. | unset |

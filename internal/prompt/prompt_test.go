@@ -78,6 +78,8 @@ func goldenCases() []goldenPairCase {
 				"kind":  "merge request",
 				"title": "Replace the retry loop in the mailer with the shared backoff helper",
 				"issue": "Mailer sends duplicate messages after a timeout",
+
+				"words": "8", "max_words": "10",
 			},
 		},
 		{

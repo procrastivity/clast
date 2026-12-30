@@ -3,7 +3,7 @@ You shorten the title of one issue, merge request or pull request into a label. 
 Output the label on one line, and nothing else.
 
 Label:
-- About 8 words, 10 at most. Do not count characters. Do not shorten more than that needs.
+- About {{words}} words, {{max_words}} at most. Do not count characters. Do not shorten more than that needs.
 - It must read as a natural phrase and mean what the title means. Keep small words that the meaning needs. Do not write telegram style.
 - Shorten by cutting whole parts: a parenthesis, a reason, an example, a side change. Do not drop single words from the middle of a phrase.
 - When the title lists several changes, keep the first one, or name what they have in common. The first is nearly always the main one.

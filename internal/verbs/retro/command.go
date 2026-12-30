@@ -131,6 +131,53 @@ func ConfiguredForge(cfg config.Config) (bool, error) {
 	}
 }
 
+// LabelLimits bound, in characters, the words retro puts beside a ref.
+type LabelLimits struct {
+	// Title: a cleaned title this long or shorter is used as it is.
+	Title int
+	// Label: an LLM label longer than this is refused.
+	Label int
+}
+
+// The shipped limits, and the least each key accepts. A Title of 0
+// shortens every title; under minLabelMax no phrase fits.
+const (
+	defaultTitleMax = 60
+	defaultLabelMax = 70
+	minLabelMax     = 30
+)
+
+// ConfiguredLabelLimits reads retro.title_max_chars and
+// retro.label_max_chars. An absent or null key means its default.
+func ConfiguredLabelLimits(cfg config.Config) (LabelLimits, error) {
+	section, err := retroSection(cfg)
+	if err != nil {
+		return LabelLimits{}, err
+	}
+	read := func(name string, def, least int) (int, error) {
+		v := section[name]
+		if v == nil {
+			return def, nil
+		}
+		n, ok := v.(int)
+		if !ok {
+			return 0, fmt.Errorf("retro: config key %q must be an integer, got %T", configSection+"."+name, v)
+		}
+		if n < least {
+			return 0, fmt.Errorf("retro: config key %q value %d is not accepted: want %d or more", configSection+"."+name, n, least)
+		}
+		return n, nil
+	}
+	var l LabelLimits
+	if l.Title, err = read("title_max_chars", defaultTitleMax, 0); err != nil {
+		return LabelLimits{}, err
+	}
+	if l.Label, err = read("label_max_chars", defaultLabelMax, minLabelMax); err != nil {
+		return LabelLimits{}, err
+	}
+	return l, nil
+}
+
 // sessionSchema/sessionRequired are the session.json fact set every row's
 // --json shape embeds verbatim — brief's/wake's own schema fragment,
 // repeated here since no schema-fragment package exists to import from
