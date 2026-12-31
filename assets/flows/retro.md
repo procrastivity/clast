@@ -246,15 +246,18 @@ prompt pair: `prompts/retro-rollup-system.md` and
 `prompts/retro-rollup-user.md`. Fill `{{start}}` and `{{end}}` with the first
 and last day that has work or a review. Fill `{{work}}` with one block per
 project: `Project: <name>`, `Reviews: <n>` when it has any, then for each day
-its date and one line per note, `- <ids and topic>: <note>`. Fill
+its date and one line per note, `- <id and title>: <note>`. Use the title
+that §4 shows, or the topic when there is none. After the title of an MR or
+PR, name its issue: `(issue #51)`. Fill
 `{{open}}` with one line per Open item, `- <project>, <day>: <item>`, or
 `none`. Name a project by its registered slug, or by the full working
 directory for an unregistered group (the `cwd` of its rows).
 
 The answer has an `## At a glance`
 section (at most one bullet per project) and a `## Carry-over` section
-(open items still open at the window end). A single-day window skips
-this step.
+(open items still open at the window end). A Carry-over line is
+`- <project> | <id> <words> | <what is still open>`, with no id when the work
+has none. A single-day window skips this step.
 
 ### §5.3 — Render the roll-up
 
@@ -263,19 +266,37 @@ this step.
   a `---` line.
 - One `## <project>` section per project with work, reviews or
   breadcrumbs: the days as in §4, then a `**Reviews**` table with
-  the columns `Day | Review`, then the project's breadcrumbs.
+  the columns `Day | Issue | MR | State | Notes`, then the project's
+  breadcrumbs. One row per review session:
+  - **Issue**: the issue that the MR belongs to, in bold. Blank when there is
+    none.
+  - **MR**: the MR and its title, as in §4. With no MR, the topic. Bold when
+    the Issue cell is blank.
+  - **State**: `None`, `Comment`, `Changes` or `Approved`.
+  - **Notes**: the card's `Note`, then the other issues on the card, as
+    `(also #56)`.
 - Global breadcrumbs as in §4, then a `---` line and `## Carry-over`
-  (multi-day only, and only when it has bullets).
+  (multi-day only, and only when it has bullets). Draw each line as an item of
+  §4, with its project in parentheses after the heading. Lines on one issue
+  share its bullet. Show a line in another form as written:
+
+  ```markdown
+  - **[#37] Move the mailer to Parser 3** (widget)
+    - [!57]
+      - The last review thread is open.
+  - **Release v0.2** (gadget)
+    - Not started.
+  ```
 - The noise footer and the `Hidden:` line as in §4. Count noise in Go or
   by hand; the model never counts.
 - Link references as in §4. A review row uses its session's refs. At a
-  glance and Carry-over use the refs of every session in the window. Put At a
+  glance and Carry-over use the refs of the project that the line names. Put At a
   glance's definitions before its `---` line, and Carry-over's after its
   list.
 
 *Non-normative (verb form):* the window pass is cached under
 `$XDG_CACHE_HOME/clast/retro/rollup/`, keyed by its rendered prompt. That
-prompt holds no forge title, so a lookup never changes the key. Widening the
+prompt holds the titles, so a changed title asks once more. Widening the
 window over empty days asks for nothing new. An answer without a section
 heading is not cached, so the next run asks again. A failed window pass
 leaves out At a glance and Carry-over, and is never cached.

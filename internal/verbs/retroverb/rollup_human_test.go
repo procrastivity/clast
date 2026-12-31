@@ -38,7 +38,10 @@ func rollupDoc(start, day journal.Day) retroverb.Document {
 func renderRollup(t *testing.T, doc retroverb.Document, r retroverb.Rollup, mode retroverb.AgentSessions) string {
 	t.Helper()
 	var b strings.Builder
-	page := retroverb.Page{Work: retroverb.BuildWork(doc, mode, retroverb.Facts{}, true), Rollup: r}
+	page := retroverb.Page{
+		Work: retroverb.BuildWork(doc, mode, retroverb.Facts{}, true), Glance: r.Glance,
+		Carry: retroverb.BuildCarryOver(doc, retroverb.Facts{}, r.CarryOver),
+	}
 	if err := retroverb.WritePage(&b, doc, page); err != nil {
 		t.Fatalf("WritePage: %v", err)
 	}
@@ -57,7 +60,7 @@ func renderRollup(t *testing.T, doc retroverb.Document, r retroverb.Rollup, mode
 func TestWritePage_Rollup_MultiDay(t *testing.T) {
 	got := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), retroverb.Rollup{
 		Glance:    []string{"**widget:** #12 merged.", "**gadget:** 1 review."},
-		CarryOver: []string{"**#12:** release it."},
+		CarryOver: []retroverb.CarryLine{{Project: "widget", Ref: "#12", Topic: "cutoff bug", Text: "Release it."}, {Text: "**Docs:** as written."}},
 	}, retroverb.AgentSessionsLine)
 	want := "# Retro: 2026-09-08 to 2026-09-10\n\n" +
 		"## At a glance\n\n" +
@@ -66,9 +69,9 @@ func TestWritePage_Rollup_MultiDay(t *testing.T) {
 		"---\n\n" +
 		"## gadget\n\n" +
 		"**Reviews**\n\n" +
-		"| Day | Review |\n" +
-		"|---|---|\n" +
-		"| Wed Sep 9 | **!5:** approved. |\n\n" +
+		"| Day | Issue | MR | State | Notes |\n" +
+		"|---|---|---|---|---|\n" +
+		"| Wed Sep 9 |  | **review** |  | **!5:** approved. |\n\n" +
 		"## widget\n\n" +
 		"**Tue Sep 8**\n\n" +
 		"- **#12:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n" +
@@ -83,7 +86,7 @@ func TestWritePage_Rollup_MultiDay(t *testing.T) {
 		"- Thu Sep 10 15:04  book the retro room\n\n" +
 		"---\n\n" +
 		"## Carry-over\n\n" +
-		"- **#12:** release it.\n\n" +
+		"- **#12 cutoff bug** (widget)\n  - Release it.\n- **Docs:** as written.\n\n" +
 		"Not listed: 2 sessions with no real work (1 interrupted, 1 judged noise)\n"
 	if got != want {
 		t.Errorf("page =\n%s\nwant\n%s", got, want)

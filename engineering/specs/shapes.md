@@ -148,6 +148,15 @@ sessions, so each session keeps its own note:
   state.
 - A review shows its state in parentheses, or stands in the `--rollup` table.
 
+**The roll-up.** The review table has the columns `Day`, `Issue`, `MR`,
+`State` and `Notes`. One LLM request, the window pass, writes At a glance and
+Carry-over from the grouped work, with its titles. In At a glance the model
+names work in words, with the id in parentheses. A Carry-over line has three
+fields: project, id with a few words, and what is still open. Go reads the id
+in that project and draws the line like any other item, with its title and its
+issue. An id that does not exist is dropped, and the model's words stand in. A
+line in another form is shown as written.
+
 **Titles and links.** The verb asks the forge for the title and the issue of
 each ref on a card, through `glab` or `gh`
 ([ADR-0019](../decisions/0019-retro-reads-forge-titles.md)). An id is in the
@@ -170,6 +179,10 @@ under its issue. `--json` makes no lookup.
 `topic`, `card_refs`, `note` and `open`. A summary in another format, from a
 user's own prompt, has `headline` instead, and the page shows its text as
 written. `--rollup` adds `rollup`, `days` (the grouped work) and `reviews`.
+A `rollup.carry_over` item has `project`, `ref`, `topic` and `text`. A review
+row has `day`, `session`, `agent`, `topic`, `refs`, `state` and `note`. The
+document has no titles, so its window pass is another request than the
+page's.
 
 **Skill form.** The skill form summarizes every session fresh, with no
 cache.
@@ -216,3 +229,4 @@ counts the failures and says to rerun.
 | 4 | 2026-12-22 | A wake draft reads the breadcrumbs of the session's own day, not yesterday's |
 | 5 | 2026-12-30 | `retro` looks up references on their forge; `retro.forge` |
 | 6 | 2026-12-30 | `retro` groups each day by issue and MR; the day-digest pass and its prompt pair are removed |
+| 7 | 2026-12-30 | The `--rollup` review table has issue, MR and state columns; At a glance and Carry-over name work by title |

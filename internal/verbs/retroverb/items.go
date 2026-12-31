@@ -113,10 +113,20 @@ type WorkNote struct {
 
 // ReviewRow is one review session, for the roll-up page's table.
 type ReviewRow struct {
-	Day      journal.Day
-	Headline string
-	Agent    bool
-	Session  string
+	Day     journal.Day
+	Session string
+	Agent   bool
+	// Topic names the review when it has no Requests, or none with a
+	// known title.
+	Topic string
+	// Requests are the merge or pull requests reviewed. Issues are the
+	// ones they belong to, or with no request the issues on the card.
+	Requests, Issues []WorkRef
+	// Others are the card's issues when it has requests too: a follow-up
+	// that the reviewer filed, for example.
+	Others []WorkRef
+	State  string // "" when the card names none
+	Note   string
 
 	refs []journal.Ref
 }
@@ -146,10 +156,7 @@ type ReviewRow struct {
 // a session with no entry is left out.
 func BuildWork(doc Document, mode AgentSessions, f Facts, rollup bool) Work {
 	out := Work{Reviews: map[string][]ReviewRow{}}
-	names := map[string]bool{}
-	for _, g := range doc.Groups {
-		names[strings.ToLower(g.Slug)] = true
-	}
+	names := doc.names()
 	for _, g := range doc.Groups {
 		entries := make(map[string]FoldedEntry, len(g.Entries))
 		for _, e := range g.Entries {
@@ -220,6 +227,15 @@ func BuildWork(doc Document, mode AgentSessions, f Facts, rollup bool) Work {
 		flush()
 	}
 	return out
+}
+
+// names are the projects' names, in lower case.
+func (d Document) names() map[string]bool {
+	names := map[string]bool{}
+	for _, g := range d.Groups {
+		names[strings.ToLower(g.Slug)] = true
+	}
+	return names
 }
 
 // session is one session on its way into a day's items.
@@ -395,31 +411,29 @@ func (s session) title() string {
 	return s.entry.Entry.Title
 }
 
-// reviewRow is a review session as one line of text.
+// reviewRow is a review session as a row of the table.
 func (s session) reviewRow() ReviewRow {
 	c := s.entry.Card
-	row := ReviewRow{Day: s.row.Day, Agent: s.note.Agent, Session: s.note.Session, refs: s.note.refs}
+	row := ReviewRow{
+		Day: s.row.Day, Agent: s.note.Agent, Session: s.note.Session, refs: s.note.refs,
+		Topic: s.topic, State: c.State, Note: c.Note,
+	}
 	if !c.ByRef {
-		row.Headline = oneLine(c.Headline)
-		if row.Headline == "" {
-			row.Headline = s.title()
-		}
+		row.Topic, row.Note = s.title(), oneLine(c.Headline)
 		return row
 	}
-	lead := s.topic
-	if len(s.refs) > 0 {
-		ids := make([]string, len(s.refs))
-		for i, r := range s.refs {
-			ids[i] = r.ID
+	for _, r := range s.refs {
+		if !r.isRequest() {
+			row.Others = append(row.Others, r.WorkRef)
+			continue
 		}
-		lead = strings.TrimSpace(strings.Join(ids, ", ") + " " + c.Topic)
+		row.Requests = append(row.Requests, r.WorkRef)
+		if r.parent != nil && !slices.ContainsFunc(row.Issues, func(i WorkRef) bool { return i.identity() == r.parent.identity() }) {
+			row.Issues = append(row.Issues, *r.parent)
+		}
 	}
-	row.Headline = "**" + lead + "**"
-	if w := reviewWord(true, c.State); w != "" {
-		row.Headline += " (" + w + ")"
-	}
-	if c.Note != "" {
-		row.Headline += ": " + c.Note
+	if len(row.Requests) == 0 {
+		row.Issues, row.Others = row.Others, nil
 	}
 	return row
 }
@@ -472,36 +486,10 @@ func (f Facts) resolve(row retroplumbing.SessionRow, card []CardRef) []sessionRe
 	home := f.Homes[row.Item.Key.DirName()]
 	var out []sessionRef
 	for _, c := range card {
-		m := cardID.FindStringSubmatch(c.ID)
-		if m == nil {
-			continue
+		if r, ok := f.ref(row.Item.Session.Refs, home, c.ID); ok {
+			r.note = c.Note
+			out = append(out, r)
 		}
-		key, proof := f.locate(row.Item.Session.Refs, home, strings.Trim(m[1], "/"), m[2])
-		if key == (forge.Key{}) && proof == nil {
-			out = append(out, sessionRef{WorkRef: WorkRef{ID: c.ID}, note: c.Note})
-			continue
-		}
-		r := sessionRef{WorkRef: WorkRef{ID: displayID(key, home, c.ID), Key: key}, note: c.Note}
-		if proof != nil {
-			r.Kind, r.URL = proof.Kind, proof.URL
-		}
-		it, found := f.Items[key]
-		switch {
-		case found:
-			r.Kind, r.URL = it.Kind, it.URL
-			if it.Issue != nil && *it.Issue != key {
-				if issue, ok := f.Items[*it.Issue]; ok {
-					near := home
-					if near == "" {
-						near = key.Host + "/" + key.Path
-					}
-					r.parent = &WorkRef{ID: displayID(*it.Issue, near, it.Issue.Ref), Key: *it.Issue, Kind: issue.Kind, URL: issue.URL}
-				}
-			}
-		case proof == nil && f.Missing[key]:
-			continue
-		}
-		out = append(out, r)
 	}
 
 	seen := map[forge.Key]bool{}
@@ -519,6 +507,39 @@ func (f Facts) resolve(row retroplumbing.SessionRow, card []CardRef) []sessionRe
 		}
 	}
 	return kept
+}
+
+// ref turns one id into a ref with its issue, read as resolve says. ok is
+// false for text that is no id, and for an id that nothing proves and
+// that the forge says does not exist.
+func (f Facts) ref(refs []journal.Ref, home, id string) (r sessionRef, ok bool) {
+	m := cardID.FindStringSubmatch(id)
+	if m == nil {
+		return sessionRef{}, false
+	}
+	key, proof := f.locate(refs, home, strings.Trim(m[1], "/"), m[2])
+	if key == (forge.Key{}) && proof == nil {
+		return sessionRef{WorkRef: WorkRef{ID: id}}, true
+	}
+	r = sessionRef{WorkRef: WorkRef{ID: displayID(key, home, id), Key: key}}
+	if proof != nil {
+		r.Kind, r.URL = proof.Kind, proof.URL
+	}
+	it, found := f.Items[key]
+	if !found {
+		return r, proof != nil || !f.Missing[key]
+	}
+	r.Kind, r.URL = it.Kind, it.URL
+	if it.Issue != nil && *it.Issue != key {
+		if issue, ok := f.Items[*it.Issue]; ok {
+			near := home
+			if near == "" {
+				near = key.Host + "/" + key.Path
+			}
+			r.parent = &WorkRef{ID: displayID(*it.Issue, near, it.Issue.Ref), Key: *it.Issue, Kind: issue.Kind, URL: issue.URL}
+		}
+	}
+	return r, true
 }
 
 // locate finds the item an id names. proof is the session's own link to
@@ -660,14 +681,25 @@ func refNoun(r WorkRef) string {
 }
 
 // promptLines is it for the window pass: one line per note, each led by
-// the ids and words that name its work.
-func (it *WorkItem) promptLines() []string {
-	lead := it.Topic
+// the ids and words that name its work. A ref reads as its label, like on
+// the page. issue is the id of the issue it stands under, "" for none.
+func (it *WorkItem) promptLines(labels map[forge.Key]Label, issue string) []string {
+	lead, under := it.Topic, ""
 	switch {
 	case it.Text != "":
 		lead = oneLine(it.Text)
 	case it.Ref != nil:
-		lead = strings.TrimSpace(it.Ref.ID + " " + it.Topic)
+		words := it.Topic
+		if l, ok := labels[it.Ref.Key]; ok {
+			words = l.Text
+		}
+		lead = strings.TrimSpace(it.Ref.ID + " " + words)
+		if issue != "" {
+			lead += " (issue " + issue + ")"
+		}
+		if !it.Ref.isRequest() {
+			under = it.Ref.ID
+		}
 	case len(it.More) > 0:
 		lead += " (" + rangeParts(it.More, func(r WorkRef) string { return r.ID }) + ")"
 	}
@@ -683,7 +715,7 @@ func (it *WorkItem) promptLines() []string {
 		out = append(out, line)
 	}
 	for _, sub := range it.Items {
-		out = append(out, sub.promptLines()...)
+		out = append(out, sub.promptLines(labels, under)...)
 	}
 	return out
 }

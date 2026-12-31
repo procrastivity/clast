@@ -138,9 +138,10 @@ func TestWritePage_RefsWithoutTokens_Unchanged(t *testing.T) {
 }
 
 // TestWritePage_Rollup_LinksRefs confirms a review row links its
-// session's refs, At a glance and Carry-over link the window's refs
-// (plain when the window proves two URLs for one), and each section's
-// definitions close it.
+// session's refs, At a glance links those of the bullet's project, a
+// Carry-over line in another form links the window's (plain when the
+// window proves two URLs for one), and each section's definitions close
+// it.
 func TestWritePage_Rollup_LinksRefs(t *testing.T) {
 	doc := rollupDoc("2026-09-08", "2026-09-10")
 	setRefs(t, &doc, "aaaa1111", journal.Ref{Ref: "#12", Kind: journal.RefIssue, URL: widgetIssue12})
@@ -149,13 +150,12 @@ func TestWritePage_Rollup_LinksRefs(t *testing.T) {
 		journal.Ref{Ref: "!61", Kind: journal.RefMR, URL: widgetMR5})
 	got := renderRollup(t, doc, retroverb.Rollup{
 		Glance:    []string{"**widget:** #12 merged.", "**gadget:** !5 approved."},
-		CarryOver: []string{"**#12:** release it.", "**!61:** follow up."},
+		CarryOver: []retroverb.CarryLine{{Text: "**#12:** release it."}, {Text: "**!61:** follow up."}},
 	}, retroverb.AgentSessionsLine)
 	for _, want := range []string{
-		"- **widget:** #12 merged.\n- **gadget:** [!5] approved.\n\n[!5]: " + gadgetMR5 + "\n\n---\n",
-		"| Wed Sep 9 | **[!5]:** approved. |\n",
+		"- **widget:** [#12] merged.\n- **gadget:** [!5] approved.\n\n[#12]: " + widgetIssue12 + "\n[!5]: " + gadgetMR5 + "\n\n---\n",
+		"| Wed Sep 9 |  | **review** |  | **[!5]:** approved. |\n",
 		"- **[#12]:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n",
-		"[#12]: " + widgetIssue12 + "\n\n## (no project)",
 		"## Carry-over\n\n- **#12:** release it.\n- **[!61]:** follow up.\n\n[!61]: " + widgetMR5 + "\n\nNot listed:",
 	} {
 		if !strings.Contains(got, want) {
