@@ -1,7 +1,7 @@
 package retroverb
 
 // A failed LLM request skips one item instead of ending the run. This
-// file holds the pieces the three LLM loops (Summarize, BuildDigests,
+// file holds the pieces the LLM loops (Summarize, BuildLabels,
 // BuildRollup) and command.go share: which errors skip, the --verbose
 // retry line, and the failure list the footer and --json report.
 
@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/procrastivity/clast/internal/clasterr"
-	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/llm"
 	"github.com/procrastivity/clast/internal/progress"
 	retroplumbing "github.com/procrastivity/clast/internal/verbs/retro"
@@ -84,21 +83,18 @@ func retryObserver(logf func(string), label string) llm.Observer {
 // Failure kinds, as --json names them.
 const (
 	FailureSummary = "summary"
-	FailureDigest  = "digest"
 	FailureRollup  = "rollup"
 )
 
 // Failure is one item whose LLM request failed.
 type Failure struct {
-	Kind    string // FailureSummary, FailureDigest or FailureRollup
-	ID      string // the session's short id, for a summary
-	Project string // the display slug, for a digest ("" for no project)
-	Day     journal.Day
-	Err     error
+	Kind string // FailureSummary or FailureRollup
+	ID   string // the session's short id, for a summary
+	Err  error
 }
 
 // Failures lists the failed items of one run, in document order: the
-// session summaries, then the day digests, then the window pass. stats
+// session summaries, then the window pass. stats
 // and rs (zero without --rollup) are the run's own tallies.
 func Failures(doc Document, stats Stats, rs RollupStats) []Failure {
 	var out []Failure
@@ -112,11 +108,8 @@ func Failures(doc Document, stats Stats, rs RollupStats) []Failure {
 			}
 		}
 	}
-	for _, f := range rs.DigestFailed {
-		out = append(out, Failure{Kind: FailureDigest, Project: displaySlug(f.Slug), Day: f.Day, Err: f.Err})
-	}
-	if rs.RollupFailed != nil {
-		out = append(out, Failure{Kind: FailureRollup, Err: rs.RollupFailed})
+	if rs.Failed != nil {
+		out = append(out, Failure{Kind: FailureRollup, Err: rs.Failed})
 	}
 	return out
 }
@@ -127,13 +120,11 @@ func FailureFooter(f []Failure) string {
 	if len(f) == 0 {
 		return ""
 	}
-	var summaries, digests, passes int
+	var summaries, passes int
 	for _, x := range f {
 		switch x.Kind {
 		case FailureSummary:
 			summaries++
-		case FailureDigest:
-			digests++
 		default:
 			passes++
 		}
@@ -141,9 +132,6 @@ func FailureFooter(f []Failure) string {
 	var kinds []string
 	if summaries > 0 {
 		kinds = append(kinds, plural(summaries, "session summary", "session summaries"))
-	}
-	if digests > 0 {
-		kinds = append(kinds, plural(digests, "day digest", "day digests"))
 	}
 	if passes > 0 {
 		kinds = append(kinds, "window pass")

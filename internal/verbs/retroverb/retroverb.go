@@ -67,7 +67,7 @@ type FoldedEntry struct {
 // basename widens to its full cwd on a collision). GroupKey is the
 // group's window-independent identity: the registered slug, the full
 // cwd of an unregistered group, or unprojectedSlug for the no-project
-// bucket. Keys that must survive a window change (the roll-up digests)
+// bucket. Keys that must survive a window change (the window pass)
 // use GroupKey.
 type FoldedGroup struct {
 	Slug        string

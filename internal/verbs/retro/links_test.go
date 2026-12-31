@@ -214,11 +214,9 @@ func TestLinkRefs_NoRefsUnchanged(t *testing.T) {
 	}
 }
 
-// TestWriteHuman_LinkRefsOff confirms the switch: plumbing retro's
-// document (LinkRefs false) never links, even when a session has refs;
-// with LinkRefs the bullet and its note are linked and the definitions
-// close the project's section.
-func TestWriteHuman_LinkRefsOff(t *testing.T) {
+// TestWriteHuman_NeverLinks confirms plumbing retro's document stays as
+// the entry wrote it, even when a session has refs.
+func TestWriteHuman_NeverLinks(t *testing.T) {
 	row := renderRow("dedce2b0-1111", "2026-11-17", "**MR !2960:** shipped", "")
 	row.Item.Session.Refs = linkRefs
 	doc := retro.HumanDoc{
@@ -228,18 +226,25 @@ func TestWriteHuman_LinkRefsOff(t *testing.T) {
 			Notes: map[string]string{"claude-dedce2b0-1111": "- closes #1570"},
 		}},
 	}
-	off := renderDoc(t, doc)
-	if want := "# Retro: 2026-11-17\n\n## widget\n\n" +
-		"- **MR !2960:** shipped <!-- claude-dedce2b0 -->\n  - closes #1570\n"; off != want {
-		t.Errorf("LinkRefs off =\n%s\nwant\n%s", off, want)
+	want := "# Retro: 2026-11-17\n\n## widget\n\n" +
+		"- **MR !2960:** shipped <!-- claude-dedce2b0 -->\n  - closes #1570\n"
+	if got := renderDoc(t, doc); got != want {
+		t.Errorf("page =\n%s\nwant\n%s", got, want)
 	}
+}
 
-	doc.LinkRefs = true
-	on := renderDoc(t, doc)
-	if want := "# Retro: 2026-11-17\n\n## widget\n\n" +
-		"- **[MR !2960]:** shipped <!-- claude-dedce2b0 -->\n  - closes [#1570]\n\n" +
-		"[MR !2960]: " + mrURL + "\n[#1570]: " + issueURL + "\n"; on != want {
-		t.Errorf("LinkRefs on =\n%s\nwant\n%s", on, want)
+// TestLinkAs: the caller's URL is used as given, a label taken by another
+// URL is qualified, and no URL means no link.
+func TestLinkAs(t *testing.T) {
+	l := retro.NewRefLinker()
+	other := "https://a.test/g/other/-/merge_requests/2960"
+	got := []string{l.LinkAs("!2960", mrURL), l.LinkAs("!2960", other), l.LinkAs("!2960", mrURL), l.LinkAs("!9", "")}
+	want := []string{"[!2960]", "[!2960][other !2960]", "[!2960]", "!9"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("LinkAs = %q, want %q", got, want)
+	}
+	if block := "[!2960]: " + mrURL + "\n[other !2960]: " + other; l.Block() != block {
+		t.Errorf("definitions differ from\n%s", block)
 	}
 }
 

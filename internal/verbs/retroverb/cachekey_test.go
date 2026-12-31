@@ -125,9 +125,9 @@ func TestSummarize_PromptCarriesSessionHints(t *testing.T) {
 }
 
 // TestPrompts_IgnoreSessionRefs guards the rule that forge refs never
-// reach the LLM: with journal.Session.Refs set, the retro-summary and
-// retro-day-digest requests are byte-identical to those without refs,
-// and their cache entries are hits. Refs are linked only at render.
+// reach the LLM: with journal.Session.Refs set, the retro-summary
+// request is byte-identical to the one without refs, and its cache entry
+// is a hit. Refs are linked only at render.
 func TestPrompts_IgnoreSessionRefs(t *testing.T) {
 	refs := []journal.Ref{
 		{Ref: "!2960", Kind: journal.RefMR, URL: "https://gitlab.example.com/group/widget/-/merge_requests/2960"},
@@ -178,31 +178,6 @@ func TestPrompts_IgnoreSessionRefs(t *testing.T) {
 			t.Fatalf("Summarize (no refs, warm): %v", err)
 		}
 		if stats.CacheHits != 1 || stats.Requests != 0 {
-			t.Errorf("no-refs run over the refs run's cache: stats = %+v, want 1 hit", stats)
-		}
-	})
-
-	t.Run("day digest", func(t *testing.T) {
-		stub, client := digestClient(t, fourAnswer)
-		plain := digestDoc(digestGroup{slug: "widget", sessions: fourCards(day1)})
-		linked := digestDoc(digestGroup{slug: "widget", sessions: fourCards(day1)})
-		for i := range linked.Groups[0].Sessions {
-			linked.Groups[0].Sessions[i].Item.Session.Refs = refs
-		}
-		for i := range linked.Groups[0].Entries {
-			linked.Groups[0].Entries[i].Item.Session.Refs = refs
-		}
-
-		build(t, plain, retroverb.AgentSessionsLine, client, t.TempDir(), false)
-		cacheDir := t.TempDir()
-		build(t, linked, retroverb.AgentSessionsLine, client, cacheDir, false)
-		reqs := stub.Requests()
-		if len(reqs) != 2 {
-			t.Fatalf("requests = %d, want 2", len(reqs))
-		}
-		assertSameMessages(t, reqs[0].Messages, reqs[1].Messages)
-
-		if _, stats := build(t, plain, retroverb.AgentSessionsLine, client, cacheDir, false); stats.DigestHits != 1 || stats.DigestRequests != 0 {
 			t.Errorf("no-refs run over the refs run's cache: stats = %+v, want 1 hit", stats)
 		}
 	})

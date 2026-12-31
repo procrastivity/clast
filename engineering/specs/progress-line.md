@@ -99,10 +99,9 @@ at once, so one phase line would flip between unrelated calls.
 
 - The summary pass shows `summarizing N/M`, with ` · K cached` and
   ` · F failed` added only when K or F is above zero.
-- The digest pass shows `digesting days N/M`, with ` · F failed` added only
-  when F is above zero.
 - The window pass is one call. It shows `rolling up the window` with the call
   phases.
+- The label pass shows `shortening titles N/M`.
 
 The summary label comes from the unexported `statusLabel`. `Summarize` calls
 `defer rep.Clear()` right after it reads the reporter. So every return path,

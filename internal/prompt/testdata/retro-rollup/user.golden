@@ -1,17 +1,17 @@
 Window: 2026-09-08 to 2026-09-10
 
-Day digests, by project and day:
+Work, by project and day:
 
 Project: clast
 Reviews: 2
 2026-09-08:
-- **Wake ordering (PR #12):** Sorted groups by the most recent activity. PR #12 merged.
+- #12 wake ordering: Sorted groups by the most recent activity. Merged.
 2026-09-10:
-- 🤖 **Retro cache:** Built the summary cache. Second runs make 0 requests.
+- Retro cache (#14, #15): Built the summary cache. Second runs make 0 requests.
 
 Project: widget
 2026-09-09:
-- **#7:** Fixed the cutoff bug. MR !3 opened.
+- !3 cutoff bug: Fixed the day cutoff. Opened for review.
 
 Open lines, by project and day:
 

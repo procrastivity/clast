@@ -10,40 +10,24 @@ import (
 	"github.com/procrastivity/clast/internal/journal"
 )
 
-// HumanDoc is what the human (Markdown) renderer draws: a retro window,
-// grouped by project, with an optional note for each session. Plumbing
-// retro builds one from its Result (Result.HumanDoc: the note is the
-// entry body); retroverb builds one from its folded Document (the note is
-// the summary). One renderer keeps the two verbs' layouts the same.
+// HumanDoc is what plumbing retro's human (Markdown) renderer draws: a
+// retro window, grouped by project, with an optional note for each
+// session (Result.HumanDoc: the entry body). `clast retro` has its own
+// page (retroverb.WritePage), which groups work instead of sessions.
 type HumanDoc struct {
 	Day               journal.Day
 	WindowStart       journal.Day
 	Groups            []HumanGroup
 	GlobalBreadcrumbs []journal.BreadcrumbEntry
-
-	// Legend, when not "", is a line under the "# Retro:" heading that
-	// explains a marker the bullets use.
-	Legend string
-	// Notices are lines after the noise footer, one block each — what
-	// the caller left out on purpose, beyond noise.
-	Notices []string
-	// LinkRefs links the forge refs each session's bullet and note name
-	// (RefLinker, with the session's journal.Session.Refs), with the
-	// definitions at the end of the project's section. Plumbing retro
-	// leaves it off: its notes are whole entry bodies.
-	LinkRefs bool
 }
 
 // HumanGroup is one project's part of a HumanDoc. Notes maps a session's
 // DirName to the text shown under its bullet; a session with no note
-// shows only its bullet. Titles maps a session's DirName to its bullet
-// text, in place of its entry title or state; a session with no title
-// there gets the default.
+// shows only its bullet.
 type HumanGroup struct {
 	Slug        string
 	Sessions    []SessionRow
 	Notes       map[string]string
-	Titles      map[string]string
 	Breadcrumbs []journal.BreadcrumbEntry
 }
 
@@ -70,20 +54,13 @@ const UnprojectedHeading = "(no project)"
 //   - inside it, a bold day label ("**Tue Nov 17**") per day that has a
 //     listed session, oldest first — left out when the window is a single
 //     day;
-//   - under each day, one list: a bullet per session (its Titles text,
-//     else its entry title, else its state) that ends with the short
-//     session id in an HTML comment, and the session's note, trimmed,
-//     nested under it. A Titles text of several lines puts its first
-//     line on the bullet and nests the rest before the note;
-//   - the project's breadcrumbs, after its days, under "**Breadcrumbs**";
-//   - with LinkRefs, the link reference definitions the project's
-//     bullets and notes used (RefLinker), last in its section. A session
-//     with no refs links nothing, and a section with no link has no
-//     definitions block.
+//   - under each day, one list: a bullet per session (its entry title,
+//     else its state) that ends with the short session id in an HTML
+//     comment, and the session's note, trimmed, nested under it;
+//   - the project's breadcrumbs, after its days, under "**Breadcrumbs**".
 //
-// A Legend line follows the "# Retro:" heading. Global breadcrumbs follow
-// every group. Noise sessions are not listed: a line counts them by
-// reason, and the Notices follow it. Blocks are separated by exactly one
+// Global breadcrumbs follow every group. Noise sessions are not listed: a
+// line counts them by reason. Blocks are separated by exactly one
 // blank line, and the document ends with one newline. No byte promise
 // for human output.
 func WriteHuman(w io.Writer, d HumanDoc) error {
@@ -94,14 +71,6 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 		blocks = append(blocks, fmt.Sprintf("# Retro: %s", d.Day))
 	} else {
 		blocks = append(blocks, fmt.Sprintf("# Retro: %s to %s", d.WindowStart, d.Day))
-	}
-	if d.Legend != "" {
-		blocks = append(blocks, d.Legend)
-	}
-
-	var linker *RefLinker
-	if d.LinkRefs {
-		linker = NewRefLinker()
 	}
 
 	var all []SessionRow
@@ -127,19 +96,16 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 
 		if singleDay {
 			if len(rows) > 0 {
-				blocks = append(blocks, sessionList(rows, g, linker))
+				blocks = append(blocks, sessionList(rows, g))
 			}
 		} else {
 			for _, day := range byDay(rows) {
-				blocks = append(blocks, "**"+DayLabel(day[0].Day)+"**", sessionList(day, g, linker))
+				blocks = append(blocks, "**"+DayLabel(day[0].Day)+"**", sessionList(day, g))
 			}
 		}
 
 		if len(g.Breadcrumbs) > 0 {
 			blocks = append(blocks, "**Breadcrumbs**", BreadcrumbList(g.Breadcrumbs, singleDay))
-		}
-		if defs := linker.Block(); defs != "" {
-			blocks = append(blocks, defs)
 		}
 	}
 
@@ -153,11 +119,6 @@ func WriteHuman(w io.Writer, d HumanDoc) error {
 	}
 	if footer := NoiseFooter(TallyNoise(all)); footer != "" {
 		blocks = append(blocks, footer)
-	}
-	for _, n := range d.Notices {
-		if n != "" {
-			blocks = append(blocks, n)
-		}
 	}
 
 	_, err := io.WriteString(w, strings.Join(blocks, "\n\n")+"\n")
@@ -192,19 +153,13 @@ func DayLabel(d journal.Day) string {
 	return t.Format("Mon Jan 2")
 }
 
-// sessionList renders one bullet per row (g's Titles text or the row's
-// own title), each with the rest of a several-line title and then its
-// note nested under it. linker (nil: no links) links the refs of each
-// row's session in its bullet and nested text.
-func sessionList(rows []SessionRow, g HumanGroup, linker *RefLinker) string {
+// sessionList renders one bullet per row, each with its note nested under
+// it.
+func sessionList(rows []SessionRow, g HumanGroup) string {
 	lines := make([]string, 0, len(rows))
 	for _, r := range rows {
-		key := r.Item.Key.DirName()
-		refs := r.Item.Session.Refs
-		title, rest, _ := strings.Cut(strings.TrimSpace(g.Titles[key]), "\n")
-		title = linker.Link(sessionTitle(r, strings.TrimSpace(title)), refs)
-		line := fmt.Sprintf("- %s <!-- %s -->", title, ShortID(r.Item.Key))
-		if note := indentNote(linker.Link(rest+"\n"+g.Notes[key], refs)); note != "" {
+		line := fmt.Sprintf("- %s <!-- %s -->", SessionTitle(r, ""), ShortID(r.Item.Key))
+		if note := IndentNote(g.Notes[r.Item.Key.DirName()]); note != "" {
 			line += "\n" + note
 		}
 		lines = append(lines, line)
@@ -212,10 +167,10 @@ func sessionList(rows []SessionRow, g HumanGroup, linker *RefLinker) string {
 	return strings.Join(lines, "\n")
 }
 
-// sessionTitle is a row's bullet text: title when it is not "", else the
+// SessionTitle is a row's bullet text: title when it is not "", else the
 // entry title when the session is curated and has one, else its state in
 // parentheses ("(captured)"), with stale marked either way (M7).
-func sessionTitle(r SessionRow, title string) string {
+func SessionTitle(r SessionRow, title string) string {
 	if title == "" && r.Item.State() == journal.StateCurated {
 		title = r.Title
 	}
@@ -242,10 +197,10 @@ func ShortID(key journal.SessionKey) string {
 	return key.Harness + "-" + id
 }
 
-// indentNote trims note and indents every non-blank line by two spaces,
+// IndentNote trims note and indents every non-blank line by two spaces,
 // so Markdown nests it under a list bullet. Runs of blank lines collapse
 // to one, and blank lines carry no trailing spaces.
-func indentNote(note string) string {
+func IndentNote(note string) string {
 	note = strings.TrimSpace(note)
 	if note == "" {
 		return ""

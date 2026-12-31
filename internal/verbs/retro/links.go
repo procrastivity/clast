@@ -97,6 +97,19 @@ func (l *RefLinker) Link(text string, refs []journal.Ref) string {
 	return eachToken(text, func(t refToken) string { return l.render(text, t, refs) })
 }
 
+// LinkAs returns word as a reference-style link to url, for a ref whose
+// URL the caller knows, and queues its definition as Link does. word is
+// written as is when url is "" (or l is nil).
+func (l *RefLinker) LinkAs(word, url string) string {
+	if l == nil || url == "" {
+		return word
+	}
+	if label, qualified := l.label(word, url); qualified {
+		return "[" + word + "][" + label + "]"
+	}
+	return "[" + word + "]"
+}
+
 // UnprovenRefs returns the short refs ("!N", "#N") that text names and
 // no ref in refs proves, each once, in first-use order. It reads the
 // tokens Link reads. A ref that refs prove with several URLs is not

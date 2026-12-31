@@ -21,6 +21,8 @@ retro:
   default_day: yesterday   # bare `retro` ends its window here:
                            #   today, yesterday, or -Nd
   forge: auto              # look up MR, PR and issue refs with gh and glab; off = never
+  title_max_chars: 60      # a ref title up to this long is shown as it is
+  label_max_chars: 70      # the LLM shortens a longer title to at most this
 llm:
   base_url: ""             # OpenAI-compatible endpoint (V12)
   model: ""

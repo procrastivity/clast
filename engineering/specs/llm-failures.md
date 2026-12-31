@@ -15,11 +15,11 @@ When an LLM call still fails after its retries, retro goes on:
 
 - A failed session summary shows the session title and `(summary failed)`.
   In JSON the entry has `"summary_failed": true`.
-- A failed card goes into its day digest like an old-format summary: the
-  title is the headline. On the `--rollup` page it is a plain digest item, so
-  only the footer says a summary failed.
-- A failed day digest falls back to one item for each card.
+  The `--rollup` page shows it the same way.
 - A failed window pass leaves out "At a glance" and "Carry-over".
+- A title that could not be shortened is cut at a word instead. This is one
+  stderr line. It is not in the footer or in `failures`, and it does not
+  change the exit code, because the page lost no work.
 - One footer line at the end counts the failures by kind and says to rerun.
   JSON output has a `failures` array.
 - The verb writes the whole document, then exits 1 with code

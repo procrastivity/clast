@@ -1,8 +1,8 @@
 Window: {{start}} to {{end}}
 
-Day digests, by project and day:
+Work, by project and day:
 
-{{digests}}
+{{work}}
 
 Open lines, by project and day:
 

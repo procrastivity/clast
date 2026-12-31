@@ -52,7 +52,8 @@ session ends, and capture would need the network
 ### Negative
 
 - The human page depends on state outside the journal: two hosts with
-  different logins can render different links.
+  different logins can render different links, and can put a merge request
+  under its issue on one host only.
 - A machine with no `gh` or `glab`, or with no login, gets the page
   without the extra facts.
 

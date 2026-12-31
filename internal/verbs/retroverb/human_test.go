@@ -60,8 +60,9 @@ func cardResult(day, start journal.Day, groups map[string][]cardSession, order .
 func renderMode(t *testing.T, doc retroverb.Document, mode retroverb.AgentSessions) string {
 	t.Helper()
 	var b strings.Builder
-	if err := retroplumbing.WriteHuman(&b, doc.HumanDoc(mode)); err != nil {
-		t.Fatalf("WriteHuman: %v", err)
+	page := retroverb.Page{Work: retroverb.BuildWork(doc, mode, retroverb.Facts{}, false)}
+	if err := retroverb.WritePage(&b, doc, page); err != nil {
+		t.Fatalf("WritePage: %v", err)
 	}
 	out := b.String()
 	if strings.Contains(out, "\n\n\n") {
@@ -92,21 +93,20 @@ func mixedDriverDoc() retroverb.Document {
 	return retroverb.Fold(result, summaries)
 }
 
-// TestHumanDoc_Line_CardsPerDriver confirms the default rendering per
+// TestWritePage_Line_CardsPerDriver confirms the default rendering per
 // card: a human or mixed card's headline replaces the title (a second
-// headline line nests), Open lines are not shown, an agent card is one
-// "🤖 <headline>" bullet with the legend under the heading, an old-format
+// headline line nests), Open lines are not shown, an agent card
+// reads like a human one, an old-format
 // summary keeps the title bullet with the summary nested, and a judged
 // noise card is left out and counted last in the footer.
-func TestHumanDoc_Line_CardsPerDriver(t *testing.T) {
+func TestWritePage_Line_CardsPerDriver(t *testing.T) {
 	got := renderMode(t, mixedDriverDoc(), retroverb.AgentSessionsLine)
 	want := "# Retro: 2026-09-11\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
 		"## widget\n\n" +
 		"- **#12:** fixed the cutoff bug. <!-- claude-human-01 -->\n" +
 		"- **!5:** reworked the fold, <!-- claude-mixed-01 -->\n" +
 		"  then the renderer followed.\n" +
-		"- 🤖 **#61:** built the pages. <!-- claude-agent-01 -->\n" +
+		"- **#61:** built the pages. <!-- claude-agent-01 -->\n" +
 		"- old title <!-- claude-old-0001 -->\n" +
 		"  - **Shipped:** the cache\n" +
 		"  - **Open:** docs\n\n" +
@@ -116,10 +116,10 @@ func TestHumanDoc_Line_CardsPerDriver(t *testing.T) {
 	}
 }
 
-// TestHumanDoc_Hide_AgentLeftOutAndCounted confirms --agent-sessions
-// hide: the agent session is gone (and so is the legend), and a Hidden
+// TestWritePage_Hide_AgentLeftOutAndCounted confirms --agent-sessions
+// hide: the agent session is gone, and a Hidden
 // line follows the noise footer.
-func TestHumanDoc_Hide_AgentLeftOutAndCounted(t *testing.T) {
+func TestWritePage_Hide_AgentLeftOutAndCounted(t *testing.T) {
 	got := renderMode(t, mixedDriverDoc(), retroverb.AgentSessionsHide)
 	want := "# Retro: 2026-09-11\n\n" +
 		"## widget\n\n" +
@@ -136,18 +136,17 @@ func TestHumanDoc_Hide_AgentLeftOutAndCounted(t *testing.T) {
 	}
 }
 
-// TestHumanDoc_Full_AgentPlusOpen confirms --agent-sessions full: the
-// agent session keeps its 🤖 bullet (and the legend) and nests its Open
+// TestWritePage_Full_AgentPlusOpen confirms --agent-sessions full: the
+// agent session keeps its bullet and nests its Open
 // lines; the human card's Open line stays hidden.
-func TestHumanDoc_Full_AgentPlusOpen(t *testing.T) {
+func TestWritePage_Full_AgentPlusOpen(t *testing.T) {
 	got := renderMode(t, mixedDriverDoc(), retroverb.AgentSessionsFull)
 	want := "# Retro: 2026-09-11\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
 		"## widget\n\n" +
 		"- **#12:** fixed the cutoff bug. <!-- claude-human-01 -->\n" +
 		"- **!5:** reworked the fold, <!-- claude-mixed-01 -->\n" +
 		"  then the renderer followed.\n" +
-		"- 🤖 **#61:** built the pages. <!-- claude-agent-01 -->\n" +
+		"- **#61:** built the pages. <!-- claude-agent-01 -->\n" +
 		"  - Open: docs pass\n" +
 		"  - Open: second reviewer\n" +
 		"- old title <!-- claude-old-0001 -->\n" +
@@ -159,16 +158,16 @@ func TestHumanDoc_Full_AgentPlusOpen(t *testing.T) {
 	}
 }
 
-// TestHumanDoc_Full_MultiLineAgentHeadline confirms a full-mode agent
+// TestWritePage_Full_MultiLineAgentHeadline confirms a full-mode agent
 // card nests its later headline lines before its Open lines.
-func TestHumanDoc_Full_MultiLineAgentHeadline(t *testing.T) {
+func TestWritePage_Full_MultiLineAgentHeadline(t *testing.T) {
 	day := journal.Day("2026-09-11")
 	result, summaries := cardResult(day, day, map[string][]cardSession{
 		"widget": {{id: "agent-01", title: "t", summary: "Driver: agent\nKind: work\nfirst line\nsecond line\nOpen: follow up"}},
 	}, "widget")
 	got := renderMode(t, retroverb.Fold(result, summaries), retroverb.AgentSessionsFull)
-	want := "# Retro: 2026-09-11\n\n🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n## widget\n\n" +
-		"- 🤖 first line <!-- claude-agent-01 -->\n" +
+	want := "# Retro: 2026-09-11\n\n## widget\n\n" +
+		"- first line <!-- claude-agent-01 -->\n" +
 		"  second line\n" +
 		"  - Open: follow up\n"
 	if got != want {
@@ -176,10 +175,9 @@ func TestHumanDoc_Full_MultiLineAgentHeadline(t *testing.T) {
 	}
 }
 
-// TestHumanDoc_Legend_AbsentWithoutAgentLine confirms the 🤖 legend is
-// only printed when a 🤖 bullet is: not for human-only cards, and not
-// for an agent card that is judged noise.
-func TestHumanDoc_Legend_AbsentWithoutAgentLine(t *testing.T) {
+// TestWritePage_Line_AgentJudgedNoise confirms that an agent card judged
+// noise is left out and counted, like a human one.
+func TestWritePage_Line_AgentJudgedNoise(t *testing.T) {
 	day := journal.Day("2026-09-11")
 	result, summaries := cardResult(day, day, map[string][]cardSession{
 		"widget": {
@@ -188,18 +186,18 @@ func TestHumanDoc_Legend_AbsentWithoutAgentLine(t *testing.T) {
 		},
 	}, "widget")
 	got := renderMode(t, retroverb.Fold(result, summaries), retroverb.AgentSessionsLine)
-	if strings.Contains(got, "🤖") {
-		t.Errorf("output has a 🤖 with no agent line shown:\n%s", got)
+	if strings.Contains(got, "nothing happened") {
+		t.Errorf("output shows the judged-noise agent card:\n%s", got)
 	}
 	if !strings.Contains(got, "(1 judged noise)") {
 		t.Errorf("output does not count the judged-noise agent card:\n%s", got)
 	}
 }
 
-// TestHumanDoc_EmptyGroupAndDaySuppressed confirms a group or day left
+// TestWritePage_EmptyGroupAndDaySuppressed confirms a group or day left
 // with no session after hiding or judged noise gets no heading or day
 // label, in a multi-day window.
-func TestHumanDoc_EmptyGroupAndDaySuppressed(t *testing.T) {
+func TestWritePage_EmptyGroupAndDaySuppressed(t *testing.T) {
 	mon, tue := journal.Day("2026-11-16"), journal.Day("2026-11-17")
 	result, summaries := cardResult(tue, mon, map[string][]cardSession{
 		"agents": {{id: "agent-01", title: "t", day: mon, summary: "Driver: agent\nKind: work\nagent work"}},
@@ -223,7 +221,7 @@ func TestHumanDoc_EmptyGroupAndDaySuppressed(t *testing.T) {
 	}
 
 	line := renderMode(t, doc, retroverb.AgentSessionsLine)
-	for _, want := range []string{"## agents\n\n**Mon Nov 16**\n\n- 🤖 agent work", "**Mon Nov 16**\n\n- 🤖 monday agent work"} {
+	for _, want := range []string{"## agents\n\n**Mon Nov 16**\n\n- agent work", "**Mon Nov 16**\n\n- monday agent work"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("line output does not contain %q:\n%s", want, line)
 		}

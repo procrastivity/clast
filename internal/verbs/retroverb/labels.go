@@ -21,6 +21,7 @@ import (
 	"github.com/procrastivity/clast/internal/forge"
 	"github.com/procrastivity/clast/internal/journal"
 	"github.com/procrastivity/clast/internal/llm"
+	"github.com/procrastivity/clast/internal/progress"
 	"github.com/procrastivity/clast/internal/prompt"
 	"github.com/procrastivity/clast/internal/retrocache"
 	retroplumbing "github.com/procrastivity/clast/internal/verbs/retro"
@@ -170,6 +171,47 @@ func WithIssues(ctx context.Context, res forge.Result, lookup ForgeLookup) (forg
 	return out, stats, nil
 }
 
+// titles returns the forge items that w names on a line of its own, for
+// BuildLabels. A ref in a count or range (WorkItem.More) has no words
+// beside it, so it needs no label.
+func (w Work) titles(items map[forge.Key]forge.Item) map[forge.Key]forge.Item {
+	out := map[forge.Key]forge.Item{}
+	var walk func([]*WorkItem)
+	walk = func(list []*WorkItem) {
+		for _, it := range list {
+			if it.Ref != nil {
+				if item, ok := items[it.Ref.Key]; ok {
+					out[it.Ref.Key] = item
+				}
+			}
+			walk(it.Items)
+		}
+	}
+	for _, d := range w.Days {
+		walk(d.Items)
+	}
+	return out
+}
+
+// labelFailureLine is the one stderr line for a run's failed label
+// requests, "" when there were none.
+func labelFailureLine(failed map[forge.Key]error) string {
+	if len(failed) == 0 {
+		return ""
+	}
+	var first string
+	for _, err := range failed {
+		if first == "" || err.Error() < first {
+			first = err.Error()
+		}
+	}
+	more := ""
+	if n := len(failed) - 1; n > 0 {
+		more = fmt.Sprintf(" (and %d more)", n)
+	}
+	return first + more + "; the title is cut instead"
+}
+
 // BuildLabels gives every item a label. The cleaned title is the label
 // when it is at most limits.Title characters and has no issue beside it
 // in items (WithIssues). Every other title makes one RetroRefLabel
@@ -216,12 +258,16 @@ func BuildLabels(ctx context.Context, items map[forge.Key]forge.Item, limits ret
 		return out, stats, ctx.Err()
 	}
 
-	// The worker pool of Summarize and BuildDigests, with their rule: a
+	// The worker pool of Summarize, with its rule: a
 	// failed request skips one item, any other error ends the run.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	rep := progress.FromContext(ctx)
+	defer rep.Clear()
+	rep.Status(fmt.Sprintf("shortening titles 0/%d", len(jobs)))
 	var (
 		mu       sync.Mutex
+		done     int
 		firstErr error
 		wg       sync.WaitGroup
 	)
@@ -259,6 +305,8 @@ func BuildLabels(ctx context.Context, items map[forge.Key]forge.Item, limits ret
 					}
 				}
 				out[j.key] = l
+				done++
+				rep.Status(fmt.Sprintf("shortening titles %d/%d", done, len(jobs)))
 				mu.Unlock()
 			}
 		}()

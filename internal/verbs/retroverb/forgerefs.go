@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/procrastivity/remotekey"
@@ -83,51 +84,135 @@ func originKey(ctx context.Context, dir string) string {
 	return key
 }
 
-// ConfirmRefs returns doc with each session's refs extended by the ones
-// its shown text names, its transcript does not prove, and the forge
-// confirms in the session's own project. RefLinker then links them like
-// any proven ref. doc itself is not changed: --json keeps the captured
-// refs. An unconfirmed ref, and every ref of a failed lookup, stays as
-// it was. The error is only ever ctx's.
-func ConfirmRefs(ctx context.Context, doc Document, remotes Remotes, lookup ForgeLookup) (Document, forge.Result, forge.FactStats, error) {
-	wanted := map[string][]forge.Key{} // by session
-	var all []forge.Key
-	for _, g := range doc.Groups {
-		texts := make(map[string]string, len(g.Entries))
-		for _, e := range g.Entries {
-			texts[e.Item.Key.DirName()] = e.Summary
+// Facts returns what is known offline about doc's refs: the home project
+// of each session whose card names a ref, or whose text names one its
+// transcript does not prove, and the registered projects by name.
+func (r Remotes) Facts(ctx context.Context, doc Document) Facts {
+	f := Facts{Homes: map[string]string{}, Repos: map[string]string{}}
+	several := map[string]bool{}
+	for _, key := range r.bySlug {
+		name := strings.ToLower(path.Base(key))
+		if have := f.Repos[name]; have != "" && have != key {
+			several[name] = true
 		}
+		f.Repos[name] = key
+	}
+	for name := range several {
+		delete(f.Repos, name) // two projects share the name: it says nothing
+	}
+	for slug, key := range r.bySlug {
+		f.Repos[strings.ToLower(slug)] = key
+	}
+
+	byCwd := map[string]string{} // unregistered: one git call per folder
+	for _, g := range doc.Groups {
+		texts := g.shownTexts()
 		for _, row := range g.Sessions {
-			if row.Noise() {
-				continue
-			}
 			id := row.Item.Key.DirName()
-			text := texts[id]
-			if text == "" {
-				text = row.Title
-			}
-			unproven := retroplumbing.UnprovenRefs(text, row.Item.Session.Refs)
-			if len(unproven) == 0 {
+			t, ok := texts[id]
+			if !ok || (len(t.refs) == 0 && len(retroplumbing.UnprovenRefs(t.text, row.Item.Session.Refs)) == 0) {
 				continue
 			}
-			host, path, ok := strings.Cut(remotes.keyFor(ctx, g.Slug, row.Item.Session), "/")
+			cwd := row.Item.Session.Cwd
+			if r.bySlug[g.Slug] != "" {
+				f.Homes[id] = r.bySlug[g.Slug]
+				continue
+			}
+			if _, ok := byCwd[cwd]; !ok {
+				byCwd[cwd] = r.keyFor(ctx, g.Slug, row.Item.Session)
+			}
+			f.Homes[id] = byCwd[cwd]
+		}
+	}
+	return f
+}
+
+// shownText is what the page shows of one session: its summary (or its
+// title), and its card's refs.
+type shownText struct {
+	text string
+	refs []CardRef
+}
+
+// shownTexts returns g's listed sessions' texts by SessionKey.DirName.
+func (g FoldedGroup) shownTexts() map[string]shownText {
+	out := make(map[string]shownText, len(g.Sessions))
+	for _, row := range g.sessions() {
+		if !row.Noise() {
+			out[row.Item.Key.DirName()] = shownText{text: row.Title}
+		}
+	}
+	for _, e := range g.Entries {
+		id := e.Item.Key.DirName()
+		if t, ok := out[id]; ok && e.Summary != "" {
+			t.text, t.refs = e.Summary, e.Card.Refs
+			out[id] = t
+		}
+	}
+	return out
+}
+
+// ConfirmRefs asks lookup about doc's refs, and returns what the forge
+// said two ways:
+//
+//   - doc, with each session's refs extended by the ones its shown text
+//     names, its transcript does not prove, and the forge confirms in the
+//     session's own project. RefLinker then links them like any proven
+//     ref. The doc passed in is not changed: --json keeps the captured
+//     refs.
+//   - f, with the items its cards' refs name and their issues, for
+//     BuildWork and BuildLabels.
+//
+// An unconfirmed ref, and every ref of a failed lookup, stays as it was.
+// The error is only ever ctx's.
+func ConfirmRefs(ctx context.Context, doc Document, f Facts, lookup ForgeLookup) (Document, Facts, forge.FactStats, []forge.Failure, error) {
+	wanted := map[string][]forge.Key{} // by session
+	seen := map[forge.Key]bool{}
+	var all []forge.Key
+	ask := func(k forge.Key) {
+		if !seen[k] {
+			seen[k] = true
+			all = append(all, k)
+		}
+	}
+	for _, g := range doc.Groups {
+		texts := g.shownTexts()
+		for _, row := range g.Sessions {
+			id := row.Item.Key.DirName()
+			t, ok := texts[id]
 			if !ok {
 				continue
 			}
-			for _, short := range unproven {
-				k := forge.Key{Host: host, Path: path, Ref: short}
+			for _, r := range f.resolve(row, t.refs) {
+				if r.Key != (forge.Key{}) {
+					ask(r.Key)
+				}
+			}
+			host, project, ok := strings.Cut(f.Homes[id], "/")
+			if !ok {
+				continue
+			}
+			for _, short := range retroplumbing.UnprovenRefs(t.text, row.Item.Session.Refs) {
+				k := forge.Key{Host: host, Path: project, Ref: short}
 				wanted[id] = append(wanted[id], k)
-				all = append(all, k)
+				ask(k)
 			}
 		}
 	}
 	if len(all) == 0 {
-		return doc, forge.Result{}, forge.FactStats{}, nil
+		return doc, f, forge.FactStats{}, nil, nil
 	}
 	res, stats, err := lookup(ctx, all)
 	if err != nil {
-		return doc, res, stats, err
+		return doc, f, stats, nil, err
 	}
+	res, more, err := WithIssues(ctx, res, lookup)
+	stats.Hits += more.Hits
+	stats.Lookups += more.Lookups
+	if err != nil {
+		return doc, f, stats, nil, err
+	}
+	f.Items, f.Missing = res.Items, res.Missing
 
 	out := doc
 	out.Groups = make([]FoldedGroup, len(doc.Groups))
@@ -148,37 +233,33 @@ func ConfirmRefs(ctx context.Context, doc Document, remotes Remotes, lookup Forg
 		}
 		out.Groups[i] = g
 	}
-	return out, res, stats, nil
+	return out, f, stats, res.Failures, nil
 }
 
-// confirmRefs is ConfirmRefs against the real registry, CLIs and cache.
-// note is what to say on stderr: failed lookups, and with verbose where
-// the answers came from; "" for nothing.
-func confirmRefs(ctx context.Context, root string, doc Document, refresh, verbose bool) (page Document, note string, err error) {
-	remotes, err := LoadRemotes(root)
-	if err != nil {
-		return doc, "", err
-	}
+// confirmRefs is ConfirmRefs against the real CLIs and cache. note is
+// what to say on stderr: failed lookups, and with verbose where the
+// answers came from; "" for nothing.
+func confirmRefs(ctx context.Context, doc Document, remotes Remotes, facts Facts, refresh, verbose bool) (page Document, known Facts, note string, err error) {
 	dir, err := retrocache.ForgeDir()
 	if err != nil {
-		return doc, "", err
+		return doc, facts, "", err
 	}
 	client := forge.New(remotes.Hosts())
 	cache := forge.Cache{Dir: dir, Refresh: refresh}
-	page, res, stats, err := ConfirmRefs(ctx, doc, remotes, func(ctx context.Context, keys []forge.Key) (forge.Result, forge.FactStats, error) {
+	page, known, stats, failures, err := ConfirmRefs(ctx, doc, facts, func(ctx context.Context, keys []forge.Key) (forge.Result, forge.FactStats, error) {
 		return client.Facts(ctx, cache, keys)
 	})
 	if err != nil {
-		return doc, "", err
+		return doc, facts, "", err
 	}
 	var lines []string
 	if verbose {
-		lines = append(lines, fmt.Sprintf("retro: forge refs: %d confirmed (%d cache hit(s), %d looked up)", len(res.Items), stats.Hits, stats.Lookups))
+		lines = append(lines, fmt.Sprintf("retro: forge refs: %d found (%d cache hit(s), %d looked up)", len(known.Items), stats.Hits, stats.Lookups))
 	}
-	if l := forgeFailureLine(res.Failures); l != "" {
+	if l := forgeFailureLine(failures); l != "" {
 		lines = append(lines, l)
 	}
-	return page, strings.Join(lines, "\n"), nil
+	return page, known, strings.Join(lines, "\n"), nil
 }
 
 // forgeFailureLine is the one stderr line for a run's failed lookups,
@@ -191,5 +272,5 @@ func forgeFailureLine(failures []forge.Failure) string {
 	if n := len(failures) - 1; n > 0 {
 		more = fmt.Sprintf(" (and %d more)", n)
 	}
-	return fmt.Sprintf("retro: forge lookup failed, some refs stay unlinked: %s%s", failures[0].Error(), more)
+	return fmt.Sprintf("retro: forge lookup failed, some refs have no title or link: %s%s", failures[0].Error(), more)
 }

@@ -565,28 +565,24 @@ func TestSummarize_NoiseEntriesMakeNoRequest(t *testing.T) {
 	}
 }
 
-// TestDocumentHumanDoc_SummaryNestedUnderBullet confirms the folded
+// TestWritePage_SummaryNestedUnderBullet confirms the folded
 // document renders project → session with each entry's trimmed summary
 // (never its full body) nested under the session's bullet, the short id
 // in an HTML comment, no separate Sessions/Summaries headings, and no
 // run of blank lines even when the cached summary starts with blank
 // lines.
-func TestDocumentHumanDoc_SummaryNestedUnderBullet(t *testing.T) {
+func TestWritePage_SummaryNestedUnderBullet(t *testing.T) {
 	day := journal.Day("2026-09-11")
 	result := oneEntryResult(day, "the full entry body")
 	doc := retroverb.Fold(result, map[string]string{"claude-sess-01": "\n\n- **Shipped:** the fix\n- **Open:** docs\n"})
 
-	var b strings.Builder
-	if err := retroplumbing.WriteHuman(&b, doc.HumanDoc(retroverb.AgentSessionsLine)); err != nil {
-		t.Fatalf("WriteHuman: %v", err)
-	}
-	got := b.String()
+	got := renderMode(t, doc, retroverb.AgentSessionsLine)
 	want := "# Retro: 2026-09-11\n\n## widget\n\n" +
 		"- fixed the wake ordering bug <!-- claude-sess-01 -->\n" +
 		"  - **Shipped:** the fix\n" +
 		"  - **Open:** docs\n"
 	if got != want {
-		t.Errorf("WriteHuman(doc.HumanDoc()) =\n%s\nwant\n%s", got, want)
+		t.Errorf("page =\n%s\nwant\n%s", got, want)
 	}
 	if strings.Contains(got, "the full entry body") {
 		t.Error("output carries the full entry body, want only the summary")

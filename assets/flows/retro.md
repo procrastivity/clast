@@ -1,9 +1,9 @@
 # retro — flow
 
 Render a project→day retrospective: for each project active on the
-target day (or window), each day's sessions as one bullet apiece, the
-curated ones condensed into short summaries, and the project's
-breadcrumbs. This flow writes nothing — it
+target day (or window), each day's work grouped by issue and by MR or PR,
+with one short note per session, and the project's breadcrumbs. This flow
+writes nothing — it
 renders a document, it does not curate.
 
 ## §1 — Gather the window
@@ -36,8 +36,8 @@ seconds — the payload has already applied that rule.
 A row may also carry `refs`: the forge links found in that session's
 transcript, each with a short `ref` (`!N` for a GitLab MR, `#N` for a
 GitHub PR or an issue or work item on either forge), a `kind` (`mr`,
-`pr`, `issue` or `work_item`) and its `url`. Refs are only for linking
-the rendered text (§4); never put them in a summary prompt.
+`pr`, `issue` or `work_item`) and its `url`. Refs are only for placing and
+linking the work (§3, §4); never put them in a summary prompt.
 
 ## §2 — Summarize each entry
 
@@ -68,12 +68,13 @@ about the window:
 
 Call the LLM (verb form) or produce the summary directly (skill form).
 The summary is a card in the shape the system prompt gives: a `Driver:`
-line, a `Kind:` line, a bold-lead headline, and zero to two `Open:`
-lines.
+line, a `Kind:` line, a `State:` line for a review, a `Topic:` line, one
+`Ref: <id> | <note>` line for each issue, MR or PR that the session worked
+on, a `Note:` line for the whole session, and zero to two `Open:` lines.
 
 *Non-normative (verb form):* one failed LLM request does not end the
 run. The verb retries first. When the request still fails, it skips
-that session and goes on. §3 then shows the session's title with
+that session and goes on. §4 then shows the session's title with
 `(summary failed)`. The verb never caches a failure, so a rerun asks
 only for the failed items.
 
@@ -82,42 +83,82 @@ window's `sessions` list) is listed by state in §3, but produces no
 summary here — there is nothing curated to condense. A noise session
 produces no summary either, curated or not.
 
-## §3 — Fold summaries into the document
+## §3 — Group the work
 
-Attach each §2 summary to its session, within its project's group and
-that session's day — so a project's section carries one bullet per
-non-noise session, and, for the curated ones, a condensed summary in
-place of the full entry body. Leave noise sessions out of the groups and
+Keep the payload's own order of projects: registered groups alphabetical
+by project slug, then unregistered groups, then the no-project bucket.
+Leave noise sessions out of the groups and
 count them by `noise_reason`. A session whose card says `Kind: noise`
 (the model judged it no real work) is noise too: leave it out and count
-it under the reason `judged noise`, after the other reasons. Preserve the payload's own ordering: registered groups alphabetical
-by project slug, then unregistered groups, then the no-project bucket,
-global breadcrumbs reported separately from every group.
+it under the reason `judged noise`, after the other reasons.
+
+Inside a project, take each day by itself, and its sessions in start
+order. Place each card by its `Ref:` lines:
+
+- **Find each ref's title and issue.** Ask the forge (`glab` or `gh`),
+  read-only. An MR's issue is the `#N` that starts its title, else the
+  issue that the forge says it closes. An id with a name in front
+  (`widget!12`) is in that repository; any other is in the session's own
+  project. Drop an id that the forge does not have and that the session's
+  `refs` (§1) do not hold. When you cannot ask the forge, use the ids and
+  the topics alone.
+- **Drop an issue** from a card that also lists an MR of that issue.
+- **An MR with an issue** stands under that issue. An issue that a session
+  worked on directly is an item of its own.
+- **An MR with no issue** stands alone. When one session has two to six of
+  them, list them under the session's topic. When it has more than six
+  refs with no issue, do not list them: count them on the topic's line.
+- **A card with no ref** is an item with its topic as the name.
+- **Several sessions on one ref** share its item. Never merge their notes.
+
+A session with one ref gives it the card's `Note`. With several, each ref
+gets the note of its own `Ref:` line, and the topic, when there is one, gets
+the card's `Note`.
 
 ## §4 — Render the document
 
 Render the document in this shape, as this flow's output:
 
 - A `# Retro: <day>` heading, or `# Retro: <start> to <day>` for a window.
-- Under the heading, only when at least one 🤖 bullet is printed, one
-  legend line: `🤖 = mostly agent-run (agents built it; the user planned
-  or reviewed).`
-- One `## <project>` section per group that has a listed session or a
+- One `## <project>` section per group that has work or a
   breadcrumb, in the payload's order.
-- Inside a project, one bold day label per day that has listed sessions
+- Inside a project, one bold day label per day that has work
   (`**Tue Nov 17**`), oldest first. A single-day window has no day labels.
-- Under each day, one bullet per session, ending in the short session id
-  as an HTML comment (`<!-- claude-dedce2b0 -->`):
-  - A `Driver: human` or `Driver: mixed` card: the card's headline. A
-    headline of several lines puts its first line on the bullet and
-    nests the rest under it.
-  - A `Driver: agent` card: one line, `- 🤖 <headline> <!-- … -->`.
+- Under each day, one bullet per item, in the order of the first session
+  that worked on it:
+
+  ```markdown
+  - **[#51] Parser 4 breaking changes**
+    - [!46]
+      - Replaced `getInt()`. <!-- claude-3e21632f -->
+      - Merged. <!-- claude-8968657d -->
+  - **[!32] one home for the settings**
+    - Dropped the sync script. <!-- claude-dedce2b0 -->
+  - **Six backlog matters**
+    - Planned, built and merged six. <!-- claude-42dd52ed -->
+    - [!53] rename the profile
+      - Renamed it, merged.
+  ```
+
+  - A line that names work holds only the id and the title, or the topic.
+    The top one is bold.
+  - Every note is a bullet of its own under that line, also when there is
+    only one. It ends in the short session id as an HTML comment. The notes
+    of the refs under a topic need no id: the topic's own note has it.
+  - Shorten a title that is over 60 characters. Leave out draft marks, the
+    issue number and tags. Leave the title out when the MR's title says the
+    same as its issue's. With no title, use the topic.
+  - More than six refs: `**<topic>** (21 MRs, !58 to !80)`, or
+    `(#47 to #51, widget!9)` when they are few runs.
+  - Do not mark agent-run sessions.
+  - After the title of a review, put its state in parentheses: `(approved)`,
+    `(changes)`, `(comment)`, or `(not posted)` for `none`.
   - Open lines are not shown.
-  - A summary with no `Driver:`/`Kind:` header (an older summary): the
-    entry title on the bullet, with the trimmed summary nested under it.
+  - A summary in another format: the entry title on the bullet, with the
+    trimmed summary nested under it.
   - An uncurated session: its state, in parentheses.
-  - A stale session is marked: ` (stale)` after a title, or `, stale`
-    after a state.
+  - A stale session is marked: ` (stale)` after its note or title, or
+    `, stale` after a state.
 
   No session id or date in any heading, and no separate sessions list.
 - The project's breadcrumbs after its days, under `**Breadcrumbs**`.
@@ -127,19 +168,19 @@ Render the document in this shape, as this flow's output:
   dismissed, not substantive, interrupted, judged noise.
 - When any LLM request failed (verb form), one last line counts the
   failures by kind and says to rerun: `_2 LLM requests failed
-  (1 session summary, 1 day digest). Rerun to fill them in._`
+  (1 session summary, window pass). Rerun to fill them in._`
   The verb then exits 1 (`retro.llm-partial`) after it writes the whole
   document. With `--json`, a `failures` array lists them.
 - One blank line between blocks, never more.
 
-Link the references in the rendered text from the sessions' `refs` (§1),
-after the summaries exist:
+Link the id on each line that names work. Then link the references in the
+notes from the sessions' `refs` (§1), after the summaries exist:
 
-- In a bullet, find `MR !N`, `PR #N`, `!N` and `#N`, bold or not. `!N`
+- In a note, find `MR !N`, `PR #N`, `!N` and `#N`, bold or not. `!N`
   and `MR !N` match only a ref of kind `mr`, and `PR #N` only kind `pr`.
   A bare `#N` matches kind `pr`, `issue` or `work_item`. `MR #N` and
   `PR !N` match nothing.
-- Use that bullet's session's refs. Link a token only when exactly one
+- Use that note's session's refs. Link a token only when exactly one
   ref (one URL) matches it. Otherwise leave it plain: a wrong link is
   worse than no link.
 - Never link inside a code span, an existing link, an HTML comment or a
@@ -153,25 +194,27 @@ after the summaries exist:
   followed by `(` or `[`, write the collapsed form `[#12][]`.
 
 *Non-normative (verb form):* plain `clast plumbing retro` human output
-does not link; `clast retro` does. For a reference in a bullet that the
+does not link; `clast retro` does. For a reference in a note that the
 session's `refs` do not hold, the verb asks the forge (`glab` or `gh`)
 whether the session's own project has that item, and links it only then.
+The config key `retro.forge: off` stops every lookup, and `--json` makes
+none. `retro.title_max_chars` and `retro.label_max_chars` set the length
+of a title.
 
 The user can ask for agent-run sessions another way (the verb form's
-`--agent-sessions line|hide|full`; default `line`, the one 🤖 line
-above):
+`--agent-sessions line|hide|full`; default `line`, as above):
 
 - **hide**: leave agent-run sessions out, and after the footer add one
   line: `Hidden: N agent-run sessions (--agent-sessions line to show)`.
-  A project or day left with no listed session gets no heading.
-- **full**: keep the agent-run session's 🤖 bullet, and nest each of its
-  Open lines under it as `- Open: <item>`. Human and
+  A project or day left with no work gets no heading.
+- **full**: add each Open line of an agent-run session after its first
+  note, as `- Open: <item>`. Human and
   mixed sessions still show no Open lines.
 
 The `--json` payload is the same whatever this choice is.
 
-*Non-normative (skill form):* render agent-run sessions as one 🤖 line
-each unless the user asks to hide them or to see them in full.
+*Non-normative (skill form):* show agent-run sessions like any other
+unless the user asks to hide them or to see their open lines.
 
 *Non-normative (verb form):* summaries are served from a
 content-fingerprinted cache under `$XDG_CACHE_HOME/clast/retro/`, keyed
@@ -187,73 +230,52 @@ this form.
 ## §5 — Roll up (optional)
 
 Roll up the document only when the user asks for it (the verb form's
-`--rollup`). The roll-up replaces §4's per-session bullets with merged
-items, and adds a summary at the top and a list of open work at the end.
-It has two levels.
+`--rollup`). The roll-up keeps §3's work, moves reviews to a table, and
+adds a summary at the top and a list of open work at the end.
 
-### §5.1 — Digest each project's day
+### §5.1 — Take the reviews out
 
-For each project and each day, take that day's cards with `Kind: work`
-or `Kind: research` (and older summaries, as human work), in start order.
-
-- No such card: the day gets no digest.
-- One card: the card is the digest, with no LLM call.
-- Two or more: merge them with the day-digest prompt pair, resolved through
-  `plumbing asset`: `prompts/retro-day-digest-system.md` and
-  `prompts/retro-day-digest-user.md`. Fill `{{project}}` with the
-  registered slug, or the full working directory for an unregistered group
-  (the `cwd` of its rows), never the display name; fill `{{day}}`, and
-  `{{cards}}` with one block per card:
-  `[<short id>] driver: <d>, kind: <k>`, the headline, then one
-  `Open: <item>` line per Open item.
-
-The answer is one item per line: `- [<id>,…] [🤖 ]<text>`. Keep 🤖 only
-when every merged card is agent-driven. When an answer leaves out any
-card, discard it and use one item per card.
-
-Cards with `Kind: review` never go into a digest. They become the
+Cards with `Kind: review` do not go into the day's work. They become the
 project's review table. When agent-run sessions are hidden, leave agent
-cards out before this step. Digest items never show Open lines, so
-`--agent-sessions full` reads like `line` in a roll-up.
+cards out before this step. An uncurated session is not listed.
 
 ### §5.2 — Roll up the window
 
-For a window of more than one day, merge the digests with the roll-up
+For a window of more than one day, send the work to the roll-up
 prompt pair: `prompts/retro-rollup-system.md` and
-`prompts/retro-rollup-user.md`. The answer has an `## At a glance`
+`prompts/retro-rollup-user.md`. Fill `{{start}}` and `{{end}}` with the first
+and last day that has work or a review. Fill `{{work}}` with one block per
+project: `Project: <name>`, `Reviews: <n>` when it has any, then for each day
+its date and one line per note, `- <ids and topic>: <note>`. Fill
+`{{open}}` with one line per Open item, `- <project>, <day>: <item>`, or
+`none`. Name a project by its registered slug, or by the full working
+directory for an unregistered group (the `cwd` of its rows).
+
+The answer has an `## At a glance`
 section (at most one bullet per project) and a `## Carry-over` section
 (open items still open at the window end). A single-day window skips
-this level.
+this step.
 
 ### §5.3 — Render the roll-up
 
-- The `# Retro:` heading, and the 🤖 legend when a 🤖 item is shown.
+- The `# Retro:` heading, as in §4.
 - `## At a glance` (multi-day only, and only when it has bullets), then
   a `---` line.
-- One `## <project>` section per project with digests, reviews or
-  breadcrumbs: the day labels as in §4, one bullet per digest item ending
-  in its session ids as an HTML comment, then a `**Reviews**` table with
+- One `## <project>` section per project with work, reviews or
+  breadcrumbs: the days as in §4, then a `**Reviews**` table with
   the columns `Day | Review`, then the project's breadcrumbs.
 - Global breadcrumbs as in §4, then a `---` line and `## Carry-over`
   (multi-day only, and only when it has bullets).
 - The noise footer and the `Hidden:` line as in §4. Count noise in Go or
   by hand; the model never counts.
-- Link references as in §4. A digest item uses the refs of all its
-  sessions, and a review row uses its session's refs. At a glance and
-  Carry-over use the refs of every session in the window. Put At a
+- Link references as in §4. A review row uses its session's refs. At a
+  glance and Carry-over use the refs of every session in the window. Put At a
   glance's definitions before its `---` line, and Carry-over's after its
   list.
 
-*Non-normative (verb form):* each day digest is cached under
-`$XDG_CACHE_HOME/clast/retro/digest/`, keyed by that day's rendered
-prompt, so a closed day is not sent again when a later, wider window
-contains it. The window pass is cached under `…/retro/rollup/`, keyed by
-its own rendered prompt. The days in that prompt are the days that have a
-digest or a review, so widening the window over empty days asks for
-nothing new. An answer without a section heading is not cached, so the
-next run asks again.
-
-*Non-normative (verb form):* a failed day digest shows one bullet per
-card, with a failed session's title as its text. A failed window pass
-leaves out At a glance and Carry-over. The verb never caches either
-failure. The failure footer comes last, as in §4.
+*Non-normative (verb form):* the window pass is cached under
+`$XDG_CACHE_HOME/clast/retro/rollup/`, keyed by its rendered prompt. That
+prompt holds no forge title, so a lookup never changes the key. Widening the
+window over empty days asks for nothing new. An answer without a section
+heading is not cached, so the next run asks again. A failed window pass
+leaves out At a glance and Carry-over, and is never cached.

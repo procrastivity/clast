@@ -61,6 +61,8 @@ retro:
   default_day: yesterday   # bare `retro` ends its window here:
                            #   today, yesterday, or -Nd
   forge: auto              # look up MR, PR and issue refs with gh and glab; off = never
+  title_max_chars: 60      # a ref title up to this long is shown as it is
+  label_max_chars: 70      # the LLM shortens a longer title to at most this
 llm:
   base_url: ""             # OpenAI-compatible endpoint (V12)
   model: ""
@@ -130,6 +132,8 @@ capture:
 |---|---|---|---|
 | `default_day` | string | `yesterday` | The `<day>` that `retro` and `plumbing retro` use when no positional is given: `today`, `yesterday` or `-Nd`. |
 | `forge` | string | `auto` | `auto` lets `retro` look up MR, PR and issue refs with `glab` and `gh`. `off` makes no lookup ([ADR-0019](../decisions/0019-retro-reads-forge-titles.md)). |
+| `title_max_chars` | integer | `60` | A title of this many characters or fewer stands on the page as it is, without its draft mark, ticket number and tags. `0` shortens every title. |
+| `label_max_chars` | integer | `70` | The longest label that `retro` accepts from the LLM for a longer title. The least value is `30`. |
 
 - A `YYYY-MM-DD` date is refused, because a fixed date in a config file
   is stale the day after it is written. `-Nw` is refused, because
@@ -144,6 +148,10 @@ capture:
 - Only `auto` and `off` are accepted for `forge`. `retro` reports any
   other value as `validation.config` (exit 1). `plumbing retro` does not
   read the key, because it never looks refs up.
+- The title of an MR or PR that stands under its issue always goes to the
+  LLM, whatever its length, so that it does not repeat the issue's title.
+- `retro` reports a bad `title_max_chars` or `label_max_chars` as
+  `validation.config` (exit 1).
 - `--since` and `--days` widen the window back from `<day>`. To see the
   last two weeks up to and including today, set `default_day: today` and
   run `clast retro --days 14 --rollup`.

@@ -10,7 +10,7 @@ import (
 	"github.com/procrastivity/clast/internal/verbs/retroverb"
 )
 
-// rollupDoc is the folded document behind rollupDigests, over start..day:
+// rollupDoc is a folded document over start..day:
 // gadget (reviews only), widget (work, a breadcrumb, and an interrupted
 // session), zeta (only a judged-noise session: no heading), the
 // no-project bucket, and a global breadcrumb. agent-01 is an agent card,
@@ -34,11 +34,13 @@ func rollupDoc(start, day journal.Day) retroverb.Document {
 	return doc
 }
 
-func renderRollup(t *testing.T, doc retroverb.Document, d retroverb.Digests, r retroverb.Rollup, mode retroverb.AgentSessions) string {
+// renderRollup draws doc as --rollup does, with r's sections.
+func renderRollup(t *testing.T, doc retroverb.Document, r retroverb.Rollup, mode retroverb.AgentSessions) string {
 	t.Helper()
 	var b strings.Builder
-	if err := retroverb.WriteRollupHuman(&b, doc, d, r, mode); err != nil {
-		t.Fatalf("WriteRollupHuman: %v", err)
+	page := retroverb.Page{Work: retroverb.BuildWork(doc, mode, retroverb.Facts{}, true), Rollup: r}
+	if err := retroverb.WritePage(&b, doc, page); err != nil {
+		t.Fatalf("WritePage: %v", err)
 	}
 	out := b.String()
 	if strings.Contains(out, "\n\n\n") || !strings.HasSuffix(out, "\n") || strings.HasSuffix(out, "\n\n") {
@@ -47,22 +49,17 @@ func renderRollup(t *testing.T, doc retroverb.Document, d retroverb.Digests, r r
 	return out
 }
 
-// TestWriteRollupHuman_MultiDay pins the multi-day page: title, legend,
-// At a glance and a rule, projects in group order with day labels,
-// digest items with their ids (an old-format item's later lines nested),
-// the review table, project and global breadcrumbs, a rule and
-// Carry-over, then the noise footer. zeta has nothing to show and gets
-// no heading.
-func TestWriteRollupHuman_MultiDay(t *testing.T) {
-	d := rollupDigests()
-	d.Days[2].Items[0].Text = "- **Shipped:** dotfiles\n- **Open:** the rest"
-	r := retroverb.Rollup{
+// TestWritePage_Rollup_MultiDay pins the multi-day roll-up page: title,
+// At a glance and a rule, projects in group order with day
+// labels, the review table, project and global breadcrumbs, a rule and
+// Carry-over, then the noise footer. zeta has nothing to show and gets no
+// heading.
+func TestWritePage_Rollup_MultiDay(t *testing.T) {
+	got := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), retroverb.Rollup{
 		Glance:    []string{"**widget:** #12 merged.", "**gadget:** 1 review."},
 		CarryOver: []string{"**#12:** release it."},
-	}
-	got := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), d, r, retroverb.AgentSessionsLine)
+	}, retroverb.AgentSessionsLine)
 	want := "# Retro: 2026-09-08 to 2026-09-10\n\n" +
-		"🤖 = mostly agent-run (agents built it; the user planned or reviewed).\n\n" +
 		"## At a glance\n\n" +
 		"- **widget:** #12 merged.\n" +
 		"- **gadget:** 1 review.\n\n" +
@@ -75,21 +72,13 @@ func TestWriteRollupHuman_MultiDay(t *testing.T) {
 		"## widget\n\n" +
 		"**Tue Sep 8**\n\n" +
 		"- **#12:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n" +
-		"- 🤖 **Retro cache:** built it, <!-- claude-bbbb2222 claude-cccc3333 -->\n" +
-		"  then measured it.\n\n" +
-		"**Thu Sep 10**\n\n" +
-		"- **#12:** merged. <!-- claude-dddd4444 -->\n\n" +
-		"**Reviews**\n\n" +
-		"| Day | Review |\n" +
-		"|---|---|\n" +
-		"| Tue Sep 8 | **!3:** changes \\| requested. |\n" +
-		"| Thu Sep 10 | 🤖 **!3 r2:** approved. |\n\n" +
+		"- **Retro cache:** built it. <!-- claude-agent-01 -->\n\n" +
 		"**Breadcrumbs**\n\n" +
 		"- Thu Sep 10 15:04  ask about the release\n\n" +
 		"## (no project)\n\n" +
 		"**Wed Sep 9**\n\n" +
-		"- **Shipped:** dotfiles <!-- claude-eeee5555 -->\n" +
-		"  - **Open:** the rest\n\n" +
+		"- dotfiles <!-- claude-eeee5555 -->\n" +
+		"  - **Shipped:** dotfiles\n\n" +
 		"## Global breadcrumbs\n\n" +
 		"- Thu Sep 10 15:04  book the retro room\n\n" +
 		"---\n\n" +
@@ -101,63 +90,25 @@ func TestWriteRollupHuman_MultiDay(t *testing.T) {
 	}
 }
 
-// TestWriteRollupHuman_SingleDay confirms a single-day page: the one-day
-// title, no day labels, no At a glance or Carry-over (and no rules), and
-// no legend when nothing shown is agent-run.
-func TestWriteRollupHuman_SingleDay(t *testing.T) {
-	day := journal.Day("2026-09-08")
-	d := retroverb.Digests{
-		Days: []retroverb.DayDigest{{
-			GroupKey: "widget", Slug: "widget", Day: day,
-			Items: []retroverb.DigestItem{{Text: "**#12:** fixed the cutoff bug.", Sessions: []string{"claude-aaaa1111"}}},
-			Open:  []string{"release it"},
-		}},
-		Reviews: map[string][]retroverb.ReviewRow{"gadget": {{Day: day, Headline: "**!5:** approved.", Session: "claude-ffff6666"}}},
-	}
-	doc := rollupDoc(day, day)
-	doc.GlobalBreadcrumbs = nil
-	doc.Groups[1].Breadcrumbs = nil
-	got := renderRollup(t, doc, d, retroverb.Rollup{}, retroverb.AgentSessionsLine)
-	want := "# Retro: 2026-09-08\n\n" +
-		"## gadget\n\n" +
-		"**Reviews**\n\n" +
-		"| Day | Review |\n" +
-		"|---|---|\n" +
-		"| Tue Sep 8 | **!5:** approved. |\n\n" +
-		"## widget\n\n" +
-		"- **#12:** fixed the cutoff bug. <!-- claude-aaaa1111 -->\n\n" +
-		"Not listed: 2 sessions with no real work (1 interrupted, 1 judged noise)\n"
-	if got != want {
-		t.Errorf("page =\n%s\nwant\n%s", got, want)
-	}
-}
-
-// TestWriteRollupHuman_HideNotice confirms mode hide keeps the Hidden
-// notice after the noise footer, as the default page does.
-func TestWriteRollupHuman_HideNotice(t *testing.T) {
-	got := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), retroverb.Digests{}, retroverb.Rollup{}, retroverb.AgentSessionsHide)
+// TestWritePage_Rollup_HideNotice confirms mode hide keeps the Hidden
+// notice after the noise footer, and drops the empty
+// sections with it.
+func TestWritePage_Rollup_HideNotice(t *testing.T) {
+	got := renderRollup(t, rollupDoc("2026-09-08", "2026-09-10"), retroverb.Rollup{}, retroverb.AgentSessionsHide)
 	if !strings.HasSuffix(got, "Not listed: 2 sessions with no real work (1 interrupted, 1 judged noise)\n\n"+
 		"Hidden: 1 agent-run session (--agent-sessions line to show)\n") {
 		t.Errorf("page =\n%s\nwant the noise footer, then the Hidden notice, last", got)
 	}
-	if strings.Contains(got, "🤖") || strings.Contains(got, "## At a glance") || strings.Contains(got, "---") {
-		t.Errorf("page =\n%s\nwant no legend, no At a glance and no rule", got)
+	if strings.Contains(got, "## At a glance") || strings.Contains(got, "---\n\n") {
+		t.Errorf("page =\n%s\nwant no At a glance and no rule", got)
 	}
 }
 
-// TestWriteRollupHuman_EmptyProjectsSuppressed confirms a group with no
-// digest item, review row or breadcrumb has no heading, and a window
-// with nothing to show says so.
-func TestWriteRollupHuman_EmptyProjectsSuppressed(t *testing.T) {
-	doc := rollupDoc("2026-09-08", "2026-09-10")
-	doc.GlobalBreadcrumbs = nil
-	doc.Groups[1].Breadcrumbs = nil
-	d := retroverb.Digests{Days: []retroverb.DayDigest{{GroupKey: "widget", Slug: "widget", Day: "2026-09-08"}}} // no items
-	got := renderRollup(t, doc, d, retroverb.Rollup{}, retroverb.AgentSessionsLine)
-	want := "# Retro: 2026-09-08 to 2026-09-10\n\n" +
-		"Nothing happened in this window.\n\n" +
-		"Not listed: 2 sessions with no real work (1 interrupted, 1 judged noise)\n"
-	if got != want {
+// TestWritePage_NothingToShow confirms a window with no work says so.
+func TestWritePage_NothingToShow(t *testing.T) {
+	doc := retroverb.Document{Day: "2026-09-10", WindowStart: "2026-09-08"}
+	want := "# Retro: 2026-09-08 to 2026-09-10\n\nNothing happened in this window.\n"
+	if got := renderRollup(t, doc, retroverb.Rollup{}, retroverb.AgentSessionsLine); got != want {
 		t.Errorf("page =\n%s\nwant\n%s", got, want)
 	}
 }
