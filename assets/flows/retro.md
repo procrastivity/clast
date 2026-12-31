@@ -153,7 +153,9 @@ after the summaries exist:
   followed by `(` or `[`, write the collapsed form `[#12][]`.
 
 *Non-normative (verb form):* plain `clast plumbing retro` human output
-does not link; `clast retro` does.
+does not link; `clast retro` does. For a reference in a bullet that the
+session's `refs` do not hold, the verb asks the forge (`glab` or `gh`)
+whether the session's own project has that item, and links it only then.
 
 The user can ask for agent-run sessions another way (the verb form's
 `--agent-sessions line|hide|full`; default `line`, the one 🤖 line

@@ -72,6 +72,17 @@ func goldenCases() []goldenPairCase {
 			},
 		},
 		{
+			name: "retro-ref-label",
+			pair: prompt.RetroRefLabel,
+			data: map[string]string{
+				"kind":  "merge request",
+				"title": "Replace the retry loop in the mailer with the shared backoff helper",
+				"issue": "Mailer sends duplicate messages after a timeout",
+
+				"words": "8", "max_words": "10",
+			},
+		},
+		{
 			name: "retro-day-digest",
 			pair: prompt.RetroDayDigest,
 			data: map[string]string{

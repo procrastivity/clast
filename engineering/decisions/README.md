@@ -24,3 +24,4 @@ accepted ADR: to change the decision, write a new ADR that supersedes it.
 - [ADR-0016: The amp CLI is the whole transport](0016-amp-cli-transport.md)
 - [ADR-0017: A source failure is a disclosure, never a failed sweep](0017-degraded-sweep-exits-zero.md)
 - [ADR-0018: Sources read transcript events through an optional interface](0018-transcript-reader.md)
+- [ADR-0019: Retro reads ref titles through the forges' own CLIs](0019-retro-reads-forge-titles.md)

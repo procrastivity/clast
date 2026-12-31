@@ -20,6 +20,7 @@ wake:
 retro:
   default_day: yesterday   # bare `retro` ends its window here:
                            #   today, yesterday, or -Nd
+  forge: auto              # look up MR, PR and issue refs with gh and glab; off = never
 llm:
   base_url: ""             # OpenAI-compatible endpoint (V12)
   model: ""

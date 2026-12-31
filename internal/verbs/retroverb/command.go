@@ -72,7 +72,11 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			"digests, its reviews in a table, and for a window of several days an \"At a glance\" " +
 			"section and a \"Carry-over\" section; with --json it adds rollup, digests and reviews. " +
 			"MR, PR and issue references (!N, #N) become Markdown links when the session's transcript " +
-			"holds exactly one matching forge URL (session.json refs); any other reference stays plain text. " +
+			"holds exactly one matching forge URL (session.json refs). A reference with no such URL is looked up in the " +
+			"session's own project with the glab or gh CLI and its login (read-only; only github.com and the hosts " +
+			"of registered projects; cached under $XDG_CACHE_HOME/clast/forge/) and linked when it exists there. " +
+			"Any other reference stays plain text. A failed lookup is one stderr line and never fails the run; " +
+			"retro.forge: off in config.yaml turns lookups off, and --json makes none. " +
 			"One failed LLM request does not end the run. The endpoint is retried first; when it still fails, " +
 			"that session shows its title and \"(summary failed)\", a failed day digest shows its cards, and " +
 			"a failed window pass leaves out \"At a glance\" and \"Carry-over\". Everything else renders, a " +
@@ -110,6 +114,10 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			cutoff, err := journal.ConfiguredCutoff(cfg)
 			if err != nil {
 				return clasterr.New("validation.config", fmt.Sprintf("resolving day cutoff: %v", err))
+			}
+			useForge, err := retroplumbing.ConfiguredForge(cfg)
+			if err != nil {
+				return clasterr.New("validation.config", fmt.Sprintf("resolving retro.forge: %v", err))
 			}
 			day, err := journal.ParseDay(dayArg, cutoff)
 			if err != nil {
@@ -219,6 +227,22 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 				}
 			}
 
+			// The human page links refs. --json carries the captured refs
+			// only, so it makes no forge call.
+			page := doc
+			if useForge && !flags.JSON {
+				var note string
+				page, note, err = confirmRefs(ctx, root, doc, refresh, flags.Verbose)
+				if err != nil {
+					return err
+				}
+				if note != "" {
+					if _, err := fmt.Fprintln(streams.Err, note); err != nil {
+						return err
+					}
+				}
+			}
+
 			// §4 — render the document. Failed items are skipped, so the
 			// whole document is written first; then a run with failures
 			// returns retro.llm-partial.
@@ -227,9 +251,9 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 			case flags.JSON:
 				werr = writeJSON(streams, doc, ro, failures)
 			case ro != nil:
-				werr = WriteRollupHuman(streams.Out, doc, ro.digests, ro.rollup, agentMode, FailureFooter(failures))
+				werr = WriteRollupHuman(streams.Out, page, ro.digests, ro.rollup, agentMode, FailureFooter(failures))
 			default:
-				werr = writeHuman(streams, doc, agentMode, FailureFooter(failures))
+				werr = writeHuman(streams, page, agentMode, FailureFooter(failures))
 			}
 			if werr != nil {
 				return werr
@@ -249,7 +273,7 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 	cmd.Flags().StringVar(&since, "since", "", "widen <day> into a window this many days back (-Nd or -Nw); default: no widening, exactly <day>")
 	cmd.Flags().IntVar(&days, "days", 0, "a window of N days ending at <day> (N >= 1; --days 1 is exactly <day>, the same as --since -(N-1)d)")
 	cmd.MarkFlagsMutuallyExclusive("since", "days")
-	cmd.Flags().BoolVar(&refresh, "refresh", false, "bypass the summary cache and re-summarize every entry-bearing session")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "bypass the summary and forge caches: re-summarize every entry-bearing session and look refs up again")
 	cmd.Flags().StringVar(&agentSessions, "agent-sessions", string(AgentSessionsLine),
 		"how human output shows agent-driven sessions: line (one 🤖 line each), hide (left out, counted in a "+
 			"\"Hidden:\" line), or full (the 🤖 line plus its Open lines; human and mixed sessions "+

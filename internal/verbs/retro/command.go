@@ -32,9 +32,8 @@ import (
 // established for the equivalent auto_min_chars value.
 const DefaultDayArg = "yesterday"
 
-// defaultDayConfigSection is the tool-config section retro.default_day
-// lives under.
-const defaultDayConfigSection = "retro"
+// configSection is the tool-config section the retro keys live under.
+const configSection = "retro"
 
 // ConfiguredDefaultDay reads cfg's merged retro.default_day and returns
 // the day argument a bare retro passes to journal.ParseDay. An absent
@@ -56,25 +55,12 @@ const defaultDayConfigSection = "retro"
 // fail on it either (the same "read only when used" posture retroverb
 // takes for its llm config).
 func ConfiguredDefaultDay(cfg config.Config) (string, error) {
-	raw, present := cfg[defaultDayConfigSection]
-	if !present || raw == nil {
-		return DefaultDayArg, nil
+	section, err := retroSection(cfg)
+	if err != nil {
+		return "", err
 	}
 
-	// yaml.v3 decodes a nested mapping into its parent map's own type, so
-	// the section arrives as config.Config (not map[string]any) from
-	// config.Load — accept both spellings of the same underlying map.
-	var section map[string]any
-	switch m := raw.(type) {
-	case map[string]any:
-		section = m
-	case config.Config:
-		section = m
-	default:
-		return "", fmt.Errorf("retro: config key %q must be a mapping, got %T", defaultDayConfigSection, raw)
-	}
-
-	const key = defaultDayConfigSection + ".default_day"
+	const key = configSection + ".default_day"
 	v, present := section["default_day"]
 	if !present || v == nil {
 		return DefaultDayArg, nil
@@ -108,6 +94,88 @@ func ConfiguredDefaultDay(cfg config.Config) (string, error) {
 		}
 	}
 	return "", refused(s)
+}
+
+// retroSection returns cfg's "retro" mapping, nil when absent. yaml.v3
+// decodes a nested mapping into its parent map's own type, so the
+// section arrives as config.Config (not map[string]any) from
+// config.Load: accept both spellings of the same underlying map.
+func retroSection(cfg config.Config) (map[string]any, error) {
+	switch m := cfg[configSection].(type) {
+	case nil:
+		return nil, nil
+	case map[string]any:
+		return m, nil
+	case config.Config:
+		return m, nil
+	default:
+		return nil, fmt.Errorf("retro: config key %q must be a mapping, got %T", configSection, m)
+	}
+}
+
+// ConfiguredForge reads retro.forge: whether the retro verb may look up
+// refs on their forge through gh and glab. "auto", nil, "" and an absent
+// key mean yes, "off" means no; anything else is an error naming the key.
+func ConfiguredForge(cfg config.Config) (bool, error) {
+	section, err := retroSection(cfg)
+	if err != nil {
+		return false, err
+	}
+	switch v := section["forge"]; v {
+	case nil, "", "auto":
+		return true, nil
+	case "off":
+		return false, nil
+	default:
+		return false, fmt.Errorf(`retro: config key "retro.forge" value "%v" is not accepted: want "auto" or "off"`, v)
+	}
+}
+
+// LabelLimits bound, in characters, the words retro puts beside a ref.
+type LabelLimits struct {
+	// Title: a cleaned title this long or shorter is used as it is.
+	Title int
+	// Label: an LLM label longer than this is refused.
+	Label int
+}
+
+// The shipped limits, and the least each key accepts. A Title of 0
+// shortens every title; under minLabelMax no phrase fits.
+const (
+	defaultTitleMax = 60
+	defaultLabelMax = 70
+	minLabelMax     = 30
+)
+
+// ConfiguredLabelLimits reads retro.title_max_chars and
+// retro.label_max_chars. An absent or null key means its default.
+func ConfiguredLabelLimits(cfg config.Config) (LabelLimits, error) {
+	section, err := retroSection(cfg)
+	if err != nil {
+		return LabelLimits{}, err
+	}
+	read := func(name string, def, least int) (int, error) {
+		v := section[name]
+		if v == nil {
+			return def, nil
+		}
+		n, ok := v.(int)
+		if !ok {
+			return 0, fmt.Errorf("retro: config key %q must be an integer, got %T", configSection+"."+name, v)
+		}
+		if n < least {
+			return 0, fmt.Errorf("retro: config key %q value %d is not accepted: want %d or more", configSection+"."+name, n, least)
+		}
+		return n, nil
+	}
+	var l LabelLimits
+	if l.Title, err = read("title_max_chars", defaultTitleMax, 0); err != nil {
+		return LabelLimits{}, err
+	}
+	if l.Label, err = read("label_max_chars", defaultLabelMax, minLabelMax); err != nil {
+		return LabelLimits{}, err
+	}
+	return l, nil
 }
 
 // sessionSchema/sessionRequired are the session.json fact set every row's

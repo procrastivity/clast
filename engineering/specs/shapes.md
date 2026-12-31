@@ -119,6 +119,16 @@ review table, and, for a window of several days, "At a glance" and
 "Carry-over" sections. `--agent-sessions line|hide|full` sets how human
 output shows agent-run sessions.
 
+The human page links MR, PR and issue references. A reference that the
+session's transcript linked needs no lookup. The verb asks the forge about
+any other reference, in the session's own project, through `glab` or `gh`
+([ADR-0019](../decisions/0019-retro-reads-forge-titles.md)). It links the
+reference only when the forge has that item. The project is the registered
+remote, else the `origin` of the session's working directory. The answers
+are cached under `$XDG_CACHE_HOME/clast/forge/`, and `--refresh` bypasses
+that cache too. The config key `retro.forge` (`auto` or `off`) controls
+the lookup. `--json` makes no lookup.
+
 **Skill form.** The skill form summarizes every session fresh, with no
 cache.
 
@@ -134,6 +144,8 @@ endpoint call is made.
 | `brief` in an unregistered cwd with no `<project>` | `refusal.unknown-clone` | Run `clast init`, or name the project |
 | `brief` outside a git repository with no `<project>` | `validation.not-a-git-repo` | Name the project |
 | `retro.default_day` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: `today`, `yesterday` or `-Nd` |
+| `retro.forge` holds a bad value (`retro`) | `validation.config` (exit 1) | Fix the key: `auto` or `off` |
+| A forge lookup fails (`retro`) | one stderr line, exit code unchanged | Log in with `glab` or `gh`, or set `retro.forge: off` |
 | A bad `--since` value (`wake`, `brief`) | plain error (exit 2) | Fix the flag |
 | A bad `since` config value (`wake`, `brief`) | `validation.config` | Fix the key |
 | `brief <project>` names no registered project | `validation.unknown-locator` | Run `clast projects` for the slugs |
@@ -159,3 +171,4 @@ counts the failures and says to rerun.
 | 2 | 2026-12-03 | Retro skips and reports a failed LLM request (`retro.llm-partial`) |
 | 3 | 2026-12-17 | `--since` on `wake` and `brief`; `retro.default_day` |
 | 4 | 2026-12-22 | A wake draft reads the breadcrumbs of the session's own day, not yesterday's |
+| 5 | 2026-12-30 | `retro` looks up references on their forge; `retro.forge` |
